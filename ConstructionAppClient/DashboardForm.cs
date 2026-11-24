@@ -13,16 +13,6 @@ using SkiaSharp;
 
 namespace ConstructionAppClient
 {
-    public class PhaseStatusRow
-    {
-        public string Stage { get; set; }
-        public string Start { get; set; }
-        public string End { get; set; }
-        public int ActualPercent { get; set; }
-        public int ExpectedPercent { get; set; }
-        public string Status { get; set; }
-    }
-
     public partial class DashboardForm : Form
     {
         private SignalRClient signalRClient;
@@ -41,6 +31,8 @@ namespace ConstructionAppClient
 
             Load += DashboardForm_Load;
             btnRefresh.Click += btnRefresh_Click;
+            btnManagePhases.Click += (s, ev) => new PhaseForm().Show();
+            FormClosed += (s, ev) => Application.Exit();
         }
 
         private async void DashboardForm_Load(object sender, EventArgs e)

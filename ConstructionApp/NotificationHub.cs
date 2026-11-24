@@ -8,12 +8,15 @@ namespace ConstructionAppServer
 
     public class NotificationHub : Hub
     {
-        public NotificationHub(UserService userservice)
+        public NotificationHub(UserService userservice, SiteDatabase sitedb, PhaseDatabase phasedb)
         {
             this.UserService = userservice;
-
+            this.SiteDb = sitedb;
+            this.PhaseDb = phasedb;
         }
         private readonly UserService UserService;
+        private readonly SiteDatabase SiteDb;
+        private readonly PhaseDatabase PhaseDb;
 
         public async Task SendTestMessage(string message)
         {
@@ -44,6 +47,32 @@ namespace ConstructionAppServer
         public int GetRole(User user)
         {
             return UserService.GetRole(user);
+        }
+
+
+        public bool AddSite(ConstructionSite site)
+        {
+            return SiteDb.AddSite(site);
+        }
+
+        public List<ConstructionSite> GetAllSites()
+        {
+            return SiteDb.GetAllSites();
+        }
+
+        public bool AddPhase(ConstructionPhase phase)
+        {
+            return PhaseDb.AddPhase(phase);
+        }
+
+        public bool UpdatePhase(ConstructionPhase phase)
+        {
+            return PhaseDb.UpdatePhase(phase);
+        }
+
+        public List<ConstructionPhase> GetPhasesBySite(int siteId)
+        {
+            return PhaseDb.GetPhasesBySite(siteId);
         }
     }
 }
