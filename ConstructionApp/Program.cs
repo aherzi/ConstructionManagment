@@ -10,6 +10,8 @@ builder.Services.AddOpenApi();
 builder.Services.AddSignalR();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<DatabaseManager>();
+builder.Services.AddScoped<SiteDatabase>();
+builder.Services.AddScoped<PhaseDatabase>();
 builder.Services.AddScoped<SiteService>();
 builder.Services.AddScoped<ContractorService>();
 

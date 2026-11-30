@@ -88,6 +88,53 @@ namespace ConstructionAppClient
             }
             return await connection.InvokeAsync<int>("GetRole", user);
         }
+
+
+        public async Task<bool> AddSiteAsync(ConstructionSite site)
+        {
+            if (connection.State != HubConnectionState.Connected)
+            {
+                throw new InvalidOperationException("SignalR connection is not active.");
+            }
+            return await connection.InvokeAsync<bool>("AddSite", site);
+        }
+
+        public async Task<List<ConstructionSite>> GetAllSitesAsync()
+        {
+            if (connection.State != HubConnectionState.Connected)
+            {
+                throw new InvalidOperationException("SignalR connection is not active.");
+            }
+            return await connection.InvokeAsync<List<ConstructionSite>>("GetAllSites");
+        }
+
+        public async Task<bool> AddPhaseAsync(ConstructionPhase phase)
+        {
+            if (connection.State != HubConnectionState.Connected)
+            {
+                throw new InvalidOperationException("SignalR connection is not active.");
+            }
+            return await connection.InvokeAsync<bool>("AddPhase", phase);
+        }
+
+        public async Task<bool> UpdatePhaseAsync(ConstructionPhase phase)
+        {
+            if (connection.State != HubConnectionState.Connected)
+            {
+                throw new InvalidOperationException("SignalR connection is not active.");
+            }
+            return await connection.InvokeAsync<bool>("UpdatePhase", phase);
+        }
+
+        public async Task<List<ConstructionPhase>> GetPhasesBySiteAsync(int siteId)
+        {
+            if (connection.State != HubConnectionState.Connected)
+            {
+                throw new InvalidOperationException("SignalR connection is not active.");
+            }
+            return await connection.InvokeAsync<List<ConstructionPhase>>("GetPhasesBySite", siteId);
+        }
+
     }
     }
 

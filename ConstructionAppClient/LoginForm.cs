@@ -68,11 +68,13 @@ namespace ConstructionAppClient
                     }
                     else
                     {
-                        MessageBox.Show("Display the Dashboard for the Owner");
+                        DashboardForm dashboard = new DashboardForm();
+                        dashboard.Show();
+                        this.Hide();
 
                     }
 
-                    
+                     
                 }
                 else
                 {
