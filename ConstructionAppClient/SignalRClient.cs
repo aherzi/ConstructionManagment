@@ -135,6 +135,25 @@ namespace ConstructionAppClient
             return await connection.InvokeAsync<List<ConstructionPhase>>("GetPhasesBySite", siteId);
         }
 
+
+        public async Task<Owner> GetOwnerAsync(User user)
+        {
+            if (connection.State != HubConnectionState.Connected)
+            {
+                throw new InvalidOperationException("SignalR connection is not active.");
+            }
+            return await connection.InvokeAsync<Owner>("GetOwner", user);
+        }
+
+        public async Task<List<ConstructionSite>> GetSitesByOwnerAsync(int ownerId)
+        {
+            if (connection.State != HubConnectionState.Connected)
+            {
+                throw new InvalidOperationException("SignalR connection is not active.");
+            }
+            return await connection.InvokeAsync<List<ConstructionSite>>("GetSitesByOwner", ownerId);
+        }
+
     }
     }
 

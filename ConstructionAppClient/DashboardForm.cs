@@ -19,6 +19,15 @@ namespace ConstructionAppClient
         private PieChart pieChart;
         private CartesianChart barChart;
 
+        private Owner loggedInOwner;
+
+        public DashboardForm(Owner owner)
+        {
+            InitializeComponent();
+            loggedInOwner = owner;
+            Text = "Owner Dashboard - " + owner.username;
+        }
+
         public DashboardForm()
         {
             InitializeComponent();

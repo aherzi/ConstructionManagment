@@ -68,7 +68,13 @@ namespace ConstructionAppClient
                     }
                     else
                     {
-                        DashboardForm dashboard = new DashboardForm();
+                        Owner loggedInOwner = await signalRClient.GetOwnerAsync(user);
+                        if (loggedInOwner == null)
+                        {
+                            MessageBox.Show("No owner record is linked to this account.");
+                            return;
+                        }
+                        DashboardForm dashboard = new DashboardForm(loggedInOwner);
                         dashboard.Show();
                         this.Hide();
 
