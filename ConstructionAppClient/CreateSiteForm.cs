@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using ConstructionApp.Shared;
-using Microsoft.AspNetCore.SignalR.Client;
+
 
 
 
@@ -18,7 +18,7 @@ namespace ConstructionAppClient
     public partial class CreateSiteForm : Form
 
     {
-        private readonly SiteApiClient siteservice = new SiteApiClient();
+        private readonly SiteService siteservice = new SiteService();
         
 
         private readonly Contractor loggedinContractor;
@@ -112,3 +112,5 @@ namespace ConstructionAppClient
         }
     }
 }
+
+

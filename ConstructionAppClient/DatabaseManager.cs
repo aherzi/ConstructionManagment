@@ -1,14 +1,17 @@
-using ConstructionApp.Shared;
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using ConstructionApp.Shared;
 using System.Data.OleDb;
 using System.Security.Cryptography.X509Certificates;
 using static ConstructionApp.Shared.Phase;
-namespace ConstructionAppServer
+namespace ConstructionAppClient
 
 {
 
-    public class DatabaseManager
+    public partial class DatabaseManager
     {
         private static readonly string[] DefaultPhaseNames =
         {
@@ -17,23 +20,18 @@ namespace ConstructionAppServer
 
         private readonly string databasePath;
         private readonly string photoDirectory;
-        private readonly ILogger<DatabaseManager> logger;
-
-        public DatabaseManager(IConfiguration configuration, IWebHostEnvironment environment, ILogger<DatabaseManager>? logger = null)
+        public DatabaseManager()
         {
-            this.logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<DatabaseManager>.Instance;
-            photoDirectory = Path.Combine(environment.ContentRootPath, "App_Data", "ProgressPhotos");
-            databasePath = Path.GetFullPath(configuration["Database:Path"]
-                ?? Path.Combine(environment.ContentRootPath, "Construction_Management_DB.accdb"), environment.ContentRootPath);
+            databasePath = ClientSettings.DatabasePath;
+            photoDirectory = ClientSettings.PhotoDirectory;
             if (!File.Exists(databasePath))
-                throw new FileNotFoundException("The configured Access database was not found.", databasePath);
+                throw new FileNotFoundException("The configured shared Access database was not found.", databasePath);
         }
-
         public OleDbConnection GetConnection()
         {
             string connectionString = new OleDbConnectionStringBuilder
             {
-                Provider = "Microsoft.ACE.OLEDB.16.0",
+                Provider = ClientSettings.OleDbProvider,
                 DataSource = databasePath
             }.ConnectionString;
             return new OleDbConnection(connectionString);
@@ -45,7 +43,7 @@ namespace ConstructionAppServer
                 connection.Close();
             }
         }
-        public User? GetAuthenticatedUser(User credentials)
+        public User GetAuthenticatedUser(User credentials)
         {
             using var connection = GetConnection();
             connection.Open();
@@ -122,7 +120,7 @@ namespace ConstructionAppServer
                 "SELECT [ContractorID] FROM Contractor WHERE [UserID] = ?", connection, transaction))
             {
                 lookup.Parameters.Add("@UserID", OleDbType.Integer).Value = userId;
-                object? existingId = lookup.ExecuteScalar();
+                object existingId = lookup.ExecuteScalar();
                 if (existingId != null && existingId != DBNull.Value)
                     return Convert.ToInt32(existingId);
             }
@@ -143,7 +141,7 @@ namespace ConstructionAppServer
                 "SELECT [WorkerID] FROM Worker WHERE [UserID] = ?", connection, transaction))
             {
                 lookup.Parameters.Add("@UserID", OleDbType.Integer).Value = userId;
-                object? existingId = lookup.ExecuteScalar();
+                object existingId = lookup.ExecuteScalar();
                 if (existingId != null && existingId != DBNull.Value)
                     return Convert.ToInt32(existingId);
             }
@@ -290,7 +288,7 @@ namespace ConstructionAppServer
                 }
             }
         }
-        public Contractor? GetContractor(User user)
+        public Contractor GetContractor(User user)
         {
             using (OleDbConnection connection = GetConnection())
             {
@@ -321,7 +319,7 @@ namespace ConstructionAppServer
                 }
             }
         }
-        public Worker? GetWorker(int workerId)
+        public Worker GetWorker(int workerId)
         {
             using (OleDbConnection connection = GetConnection())
             {
@@ -423,7 +421,7 @@ namespace ConstructionAppServer
 
         private void ValidateSiteColumns(OleDbConnection connection)
         {
-            var columns = connection.GetSchema("Columns", new string?[] { null, null, "Site", null });
+            var columns = connection.GetSchema("Columns", new string[] { null, null, "Site", null });
             var actual = columns.Rows.Cast<System.Data.DataRow>()
                 .Select(row => Convert.ToString(row["COLUMN_NAME"]) ?? "")
                 .ToArray();
@@ -661,14 +659,14 @@ namespace ConstructionAppServer
             }
             return sites;
         }
-        public async Task<int> SaveProgressUpdateAsync(ProgressUpdate update, byte[] photo)
+        public async Task<int> SaveProgressUpdateAsync(ProgressUpdate update, byte[] photo, int senderId)
         {
             string extension = PhotoUpload.GetExtension(photo);
             Directory.CreateDirectory(photoDirectory);
             string photoPath = Path.Combine(photoDirectory, Guid.NewGuid().ToString("N") + extension);
             try
             {
-                await File.WriteAllBytesAsync(photoPath, photo);
+                await Task.Run(() => File.WriteAllBytes(photoPath, photo));
                 using var connection = GetConnection();
                 connection.Open();
                 using var transaction = connection.BeginTransaction();
@@ -679,10 +677,11 @@ namespace ConstructionAppServer
                 {
                     command.Parameters.Add("@ProgressUpdateID", OleDbType.Integer).Value = updateId;
                     command.Parameters.Add("@PhotoPath", OleDbType.VarWChar).Value = photoPath;
-                    command.Parameters.Add("@PhotoHash", OleDbType.VarWChar).Value = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(photo));
+                    command.Parameters.Add("@PhotoHash", OleDbType.VarWChar).Value = PhotoUpload.GetHash(photo);
                     command.Parameters.Add("@UploadedAt", OleDbType.Date).Value = update.DateSubmitted;
                     command.ExecuteNonQuery();
                 }
+                AddSubmissionNotification(connection, transaction, update, senderId);
                 transaction.Commit();
                 update.UpdateID = updateId;
                 update.PhotoPath = photoPath;
@@ -691,7 +690,7 @@ namespace ConstructionAppServer
             catch
             {
                 try { File.Delete(photoPath); }
-                catch (Exception cleanupError) { logger.LogWarning(cleanupError, "Could not remove an unsaved progress photo."); }
+                catch (Exception cleanupError) { System.Diagnostics.Trace.TraceWarning(cleanupError.ToString()); }
                 throw;
             }
         }
@@ -748,7 +747,7 @@ namespace ConstructionAppServer
                 {
                     command.Parameters.Add("@UserID", OleDbType.Integer).Value = userId;
                     command.Parameters.Add("@Role", OleDbType.Integer).Value = (int)User.Role.Worker;
-                    object? workerId = command.ExecuteScalar();
+                    object workerId = command.ExecuteScalar();
                     return workerId == null || workerId == DBNull.Value
                         ? (int?)null : Convert.ToInt32(workerId);
                 }
@@ -837,7 +836,7 @@ namespace ConstructionAppServer
                     "SELECT TOP 1 [PhaseID] FROM [Phase] WHERE [PhaseName] = ? ORDER BY [PhaseID]", connection, transaction))
                 {
                     lookup.Parameters.Add("@PhaseName", OleDbType.VarWChar).Value = phaseName;
-                    object? existingId = lookup.ExecuteScalar();
+                    object existingId = lookup.ExecuteScalar();
                     if (existingId == null || existingId == DBNull.Value)
                     {
                         using (var insert = new OleDbCommand(
@@ -883,3 +882,6 @@ namespace ConstructionAppServer
         }
     }
 }
+
+
+

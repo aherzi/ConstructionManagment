@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Configuration;
@@ -9,30 +9,29 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using ConstructionApp.Shared;
-using Microsoft.AspNetCore.SignalR.Client;
+
 namespace ConstructionAppClient
 {
     public partial class ContractorDashboard : Form
     {
-        private SignalRClient signalRClient;
         private readonly Contractor loggedinContractor;
         private readonly User user;
-        private readonly WorkerApiClient workerApiClient;
-        private readonly SiteApiClient siteapiclient;
+        private readonly UserService userService;
+        private readonly SiteService siteService;
 
 
-        public ContractorDashboard(Contractor contractor,WorkerApiClient workerapiclient,User loggedinUser)
+        public ContractorDashboard(Contractor contractor,UserService userService,User loggedinUser)
         {
             InitializeComponent();
             user = loggedinUser;
-            workerApiClient = workerapiclient;
+            this.userService = userService;
             if (contractor == null || contractor.ContractorID <= 0)
                 throw new ArgumentException("A valid logged-in contractor is required.", nameof(contractor));
             this.loggedinContractor = contractor;
             ShowPanel(pnlContent);
             lblTitle.Text = "Welcome " + (string.IsNullOrWhiteSpace(contractor.firstname) ? contractor.username : contractor.firstname);
-            signalRClient = new SignalRClient();
-            siteapiclient = new SiteApiClient();
+            NotificationInbox.Attach(this);
+            siteService = new SiteService();
             BindSiteDropdown(cboxSite, new List<Site>());
             BindSiteDropdown(cboxSelectSite, new List<Site>());
             Shown += async (sender, args) => await LoadSitesAsync();
@@ -57,6 +56,12 @@ namespace ConstructionAppClient
         {
             ShowPanel(pnlMySites);
             await LoadSitesAsync();
+        }
+
+        private void btnClearSites_Click(object sender, EventArgs e)
+        {
+            // Clear only the visible rows. Site records stay in Access.
+            lviewSites.Items.Clear();
         }
         private void ShowPanel(System.Windows.Forms.Panel selectedPanel)
         {
@@ -87,14 +92,14 @@ namespace ConstructionAppClient
             try
             {
                 await ApiSession.SignOutAsync();
-                await signalRClient.DisconnectAsync();
+
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Could not sign out: " + ex.Message);
                 return;
             }
-            LoginForm loginForm = new LoginForm(workerApiClient);
+            LoginForm loginForm = new LoginForm(userService);
             loginForm.Show();
             this.Hide();
         }
@@ -103,7 +108,7 @@ namespace ConstructionAppClient
             try
             {
                 List<Site> sites =
-                    await siteapiclient.GetContractorSitesAsync(
+                    await siteService.GetContractorSitesAsync(
                         loggedinContractor.ContractorID);
 
                 BindSiteDropdown(cboxSite, sites);
@@ -145,7 +150,7 @@ namespace ConstructionAppClient
 
         private async void btnCreateSite_Click(object sender, EventArgs e)
         {
-            List<Worker> workers = await workerApiClient.GetWorkersAsync();
+            List<Worker> workers = await userService.GetWorkersAsync();
 
             using (CreateSiteForm createSiteForm =
                 new CreateSiteForm(loggedinContractor,workers))
@@ -159,7 +164,7 @@ namespace ConstructionAppClient
         
         private async Task LoadWorkersAsync()
         {
-            List<Worker> workers = await workerApiClient.GetWorkersAsync();
+            List<Worker> workers = await userService.GetWorkersAsync();
            
 
 
@@ -175,7 +180,7 @@ namespace ConstructionAppClient
         {
              try
             {   
-                await signalRClient.ConnectAsync();
+
                 await LoadWorkersAsync();
             }
             catch (Exception ex)
@@ -198,7 +203,7 @@ namespace ConstructionAppClient
 
             try
             {
-               bool success=await signalRClient.AssignWorkerToSiteAsync(
+               bool success=await new UserService().AssignWorkerToSiteAsync(
                user, site.SiteID, worker.WorkerID);
                 if (success)
                 {
@@ -216,3 +221,7 @@ namespace ConstructionAppClient
         }
     }
 }
+
+
+
+

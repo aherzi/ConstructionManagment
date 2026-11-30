@@ -1,4 +1,4 @@
-﻿using ConstructionApp.Shared;
+using ConstructionApp.Shared;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -13,16 +13,16 @@ namespace ConstructionAppClient
 {
     public partial class LoginForm : Form
     {
-        private readonly WorkerApiClient workerApiClient;
+        private readonly UserService userService;
 
-        public LoginForm() : this(new WorkerApiClient(new System.Net.Http.HttpClient()))
+        public LoginForm() : this(new UserService())
         {
         }
 
-        public LoginForm(WorkerApiClient client)
+        public LoginForm(UserService client)
         {
             InitializeComponent();
-            workerApiClient = client ?? throw new ArgumentNullException(nameof(client));
+            userService = client ?? throw new ArgumentNullException(nameof(client));
             
         }
 
@@ -35,7 +35,7 @@ namespace ConstructionAppClient
 
         private async void btnSignIn_Click(object sender, EventArgs e)
         {
-            SignalRClient signalRClient = new SignalRClient();
+
             try
             {
                 User user = new User
@@ -48,30 +48,32 @@ namespace ConstructionAppClient
 
                 if (success)
                 {
-                    await signalRClient.ConnectAsync();
-                    int role = await signalRClient.GetRole(user);
+                    int role = (int)user.role;
                     if (role == 0)
                     {
-                        Contractor contractor = await signalRClient.GetContractorAsync(user);
+                        Contractor contractor = new UserService().GetContractor(user);
                         if (contractor == null)
                         {
                             MessageBox.Show("No contractor record is linked to this account.");
                             return;
                         }
-                        ContractorDashboard contractordb = new ContractorDashboard(contractor, workerApiClient, user);
+                        ContractorDashboard contractordb = new ContractorDashboard(contractor, userService, user);
                         contractordb.Show();
                         this.Hide();
                         
                     }
                     else if (role == 1)
                     {
-                        WorkerDashboard workerdb = new WorkerDashboard(user, signalRClient);
+                        WorkerDashboard workerdb = new WorkerDashboard(user);
                         workerdb.Show();
                         this.Hide();
                     }
                     else
                     {
-                        MessageBox.Show("Display the Dashboard for the Owner");
+                        OwnerDashboard ownerdb = new OwnerDashboard(user);
+                        ownerdb.Show();
+                        this.Hide();
+
 
                     }
 
@@ -89,3 +91,5 @@ namespace ConstructionAppClient
         }
     }
 }
+
+

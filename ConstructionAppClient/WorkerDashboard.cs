@@ -1,16 +1,14 @@
-﻿using ConstructionApp.Shared;
-using Microsoft.AspNetCore.SignalR.Client;
+using ConstructionApp.Shared;
+
 using System;
-using Newtonsoft.Json;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
+
 using System.Text;
-using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -20,10 +18,9 @@ namespace ConstructionAppClient
     public partial class WorkerDashboard : Form
     {
         private readonly User signedInWorker;
-        private readonly SignalRClient signalRClient;
         private string selectedFilePath;
         private bool loadingSites;
-        private static readonly HttpClient httpClient = ApiSession.HttpClient;
+
         public WorkerDashboard()
         {
             InitializeComponent();
@@ -51,11 +48,11 @@ namespace ConstructionAppClient
 
         }
 
-        public WorkerDashboard(User worker, SignalRClient client) : this()
+        public WorkerDashboard(User worker) : this()
         {
             signedInWorker = worker ?? throw new ArgumentNullException(nameof(worker));
-            signalRClient = client ?? throw new ArgumentNullException(nameof(client));
             lblTitle.Text = "Welcome, " + worker.username;
+            NotificationInbox.Attach(this);
             Shown += async (sender, e) => await LoadSitesAsync();
         }
 
@@ -82,7 +79,7 @@ namespace ConstructionAppClient
                 cboxPhases.Enabled = false;
                 try
                 {
-                    var phases = await signalRClient.GetPhasesBySiteAsync(selectedSite.SiteId);
+                    var phases = await new PhaseService().GetPhasesBySiteAsync(selectedSite.SiteId);
                     if (IsDisposed) return;
 
                     cboxPhases.DisplayMember = nameof(Phase.PhaseName);
@@ -114,7 +111,7 @@ namespace ConstructionAppClient
             lblSelectionHint.Text = "Loading your assigned sites...";
             try
             {
-                var sites = await signalRClient.GetAssignedSitesAsync(signedInWorker);
+                var sites = await new UserService().GetAssignedSitesAsync(signedInWorker);
                 if (IsDisposed) return;
                 dataGridView1.DataSource = sites;
                 int? previousSiteId = (cboxUpdateSite.SelectedItem as AssignedSite)?.SiteId;
@@ -135,7 +132,7 @@ namespace ConstructionAppClient
                 cboxUpdateSite.DataSource = null;
                 cboxUpdateSite.Enabled = false;
                 lblAssignedSitesValue.Text = "\u2014";
-                lblSelectionHint.Text = "Unable to load your sites. Check the server connection and click Dashboard to retry.";
+                lblSelectionHint.Text = "Unable to load your sites. Check the shared database connection and click Dashboard to retry.";
             }
             finally
             {
@@ -149,7 +146,7 @@ namespace ConstructionAppClient
             try
             {
                 await ApiSession.SignOutAsync();
-                if (signalRClient != null) await signalRClient.DisconnectAsync();
+
             }
             catch (Exception ex)
             {
@@ -200,7 +197,7 @@ namespace ConstructionAppClient
                     Photo = File.ReadAllBytes(selectedFilePath),
                     PhotoName = Path.GetFileName(selectedFilePath)
                 };
-                await new ProgressUpdateApiClient(httpClient).SubmitUpdateAsync(dto);
+                await new ProgressUpdateService().SubmitUpdateAsync(dto);
                 if (!IsDisposed) MessageBox.Show("Update submitted successfully!");
             }
             catch (Exception ex)
@@ -214,3 +211,7 @@ namespace ConstructionAppClient
         }
     }
 }
+
+
+
+

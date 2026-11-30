@@ -1,166 +1,116 @@
+using ConstructionApp.Shared;
+using Microsoft.AspNetCore.SignalR.Client;
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
-using ConstructionApp.Shared;
-
-
 
 namespace ConstructionAppClient
 {
-    using Microsoft.AspNetCore.SignalR.Client;
-    using System.Diagnostics.Eventing.Reader;
-    using System.Windows.Forms;
-    
-
-    public class SignalRClient
+    public sealed class SignalRClient
     {
+        private readonly User user;
         private HubConnection connection;
-
+        private Timer retryTimer;
+        private readonly SemaphoreSlim sync = new SemaphoreSlim(1, 1);
+        private bool stopped;
+        public event Action UnreadChanged;
+        public List<Notification> Unread { get; private set; } = new List<Notification>();
+        public bool IsConnected => connection?.State == HubConnectionState.Connected;
 
         public SignalRClient()
         {
-            connection = new HubConnectionBuilder()
-                .WithUrl("https://localhost:7071/NotificationHub", options => options.Cookies = ApiSession.Cookies)
-                .WithAutomaticReconnect()
-                .Build();
-            connection.On<string>("ReceiveNotification", RecieveNotification);
+            user = ApiSession.RequireUser();
         }
 
-
-        private void RecieveNotification(string message)
+        private string IdentityToken()
         {
-            MessageBox.Show(message);
+            string key = ClientSettings.NotificationKey;
+            if (string.IsNullOrWhiteSpace(key) || key.Length < 32)
+                throw new InvalidOperationException("Configure the same NotificationSigningKey (at least 32 characters) on clients and server.");
+            string payload = user.userid.ToString(CultureInfo.InvariantCulture) + "." +
+                DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+            using (var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(key)))
+                return payload + "." + Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(payload)));
         }
-        public Task DisconnectAsync() => connection.StopAsync();
+
         public async Task ConnectAsync()
-
         {
-            try {
-                Console.WriteLine("Before: " + connection.State);
-
-              
-                await connection.StartAsync();
-                Console.WriteLine("After: " + connection.State);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.ToString());
-                throw;
-            }
+            if (stopped) return;
+            try { await RefreshAsync(); }
+            catch (Exception ex) { Trace.TraceWarning("Unread notifications could not be loaded: " + ex.Message); }
+            retryTimer = retryTimer ?? new Timer(async _ => await TickAsync(), null, 10000, 10000);
+            await TryConnectAsync();
         }
 
-        public async Task<bool> RegisterAsync(User user)
+        private async Task TickAsync()
         {
-            if(connection.State != HubConnectionState.Connected)
-        {
-                throw new InvalidOperationException(
-                    "SignalR connection is not active.");
-            }
-
-            return await connection.InvokeAsync<bool>(
-                "RegisterUser", user);
-        }
-        public async Task<bool> VerifyAsync(User user)
-        {
-            if (connection.State != HubConnectionState.Connected)
+            if (stopped || !await sync.WaitAsync(0)) return;
+            try
             {
-                throw new InvalidOperationException(
-                    "SignalR connection is not active.");
+                // Also catches a notification whose sender could not reach the hub.
+                await RefreshAsync();
+                await TryConnectAsync();
             }
-            return await connection.InvokeAsync<bool>("VerifyUser", user);
-
-        }
-        public async Task<Contractor> GetContractorAsync(User user)
-        {
-            if (connection.State != HubConnectionState.Connected)
-            {
-                throw new InvalidOperationException("SignalR connection is not active.");
-            }
-            return await connection.InvokeAsync<Contractor>("GetContractor", user);
+            catch (Exception ex) { Trace.TraceWarning(ex.ToString()); }
+            finally { sync.Release(); }
         }
 
-        public async Task<int> GetRole(User user)
+        private async Task TryConnectAsync()
         {
-            if (connection.State != HubConnectionState.Connected)
+            try
             {
-                throw new InvalidOperationException(
-                    "SignalR connection is not active.");
+                if (stopped) return;
+                if (connection == null)
+                {
+                    connection = new HubConnectionBuilder()
+                        .WithUrl(ClientSettings.HubUrl, options => options.AccessTokenProvider = () => Task.FromResult(IdentityToken()))
+                        .WithAutomaticReconnect().Build();
+                    connection.On<int>("ReceiveNotification", async id => await RefreshAsync());
+                    connection.Reconnected += async id => await RefreshAsync();
+                }
+                if (connection.State == HubConnectionState.Disconnected)
+                {
+                    using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+                        await connection.StartAsync(timeout.Token);
+                }
+                // Fetch after connecting as well to close the login/connect race.
+                if (!stopped) await RefreshAsync();
             }
-            return await connection.InvokeAsync<int>("GetRole", user);
-        }
-        public async Task<List<Site>> GetAllSitesAsync()
-        {
-            if (connection.State != HubConnectionState.Connected)
-            {
-                throw new InvalidOperationException(
-                    "SignalR connection is not active.");
-            }
-
-            return await connection.InvokeAsync<List<Site>>(
-                "GetAllSites");
-        }
-
-        public async Task<List<Phase>> GetPhasesBySiteAsync(int siteId)
-        {
-            if (connection.State != HubConnectionState.Connected)
-            {
-                throw new InvalidOperationException(
-                    "SignalR connection is not active.");
-            }
-
-            return await connection.InvokeAsync<List<Phase>>(
-                "GetPhasesBySite", siteId);
+            catch (Exception ex) { Trace.TraceWarning("Live notifications unavailable: " + ex.Message); }
         }
 
-        public async Task<bool> AddPhaseAsync(Phase phase)
+        public async Task RefreshAsync()
         {
-            if (connection.State != HubConnectionState.Connected)
-            {
-                throw new InvalidOperationException(
-                    "SignalR connection is not active.");
-            }
-
-            return await connection.InvokeAsync<bool>(
-                "AddPhase", phase);
+            if (stopped) return;
+            var unread = await Task.Run(() => ApiSession.Database.GetUnreadNotifications(user.userid));
+            if (stopped) return;
+            Unread = unread;
+            UnreadChanged?.Invoke();
         }
 
-        public async Task<bool> UpdatePhaseAsync(Phase phase)
+        public async Task SendAsync(Notification notification)
         {
-            if (connection.State != HubConnectionState.Connected)
-            {
-                throw new InvalidOperationException(
-                    "SignalR connection is not active.");
-            }
-
-            return await connection.InvokeAsync<bool>(
-                "UpdatePhase", phase);
+            if (notification == null || !IsConnected || stopped) return;
+            try { await connection.InvokeAsync("SendNotification", notification.NotificationID, notification.RecipientID); }
+            catch (Exception ex) { Trace.TraceWarning("Notification is saved; live delivery failed: " + ex.Message); }
         }
 
-        public async Task<bool> AssignWorkerToSiteAsync(User user,
-            int siteId, int workerId)
+        public async Task DisconnectAsync()
         {
-            if (connection.State != HubConnectionState.Connected)
+            stopped = true;
+            retryTimer?.Dispose();
+            await sync.WaitAsync();
+            try
             {
-                throw new InvalidOperationException(
-                    "SignalR connection is not active.");
+                if (connection != null) await connection.DisposeAsync();
             }
-
-           return await connection.InvokeAsync<bool>(
-                "AssignWorkerToSite", user,siteId, workerId);
-        }
-
-        public async Task<List<AssignedSite>> GetAssignedSitesAsync(User user)
-        {
-            if (connection.State != HubConnectionState.Connected)
-            {
-                throw new InvalidOperationException("SignalR connection is not active. Please sign in again.");
-            }
-            return await connection.InvokeAsync<List<AssignedSite>>("GetAssignedSites", user);
+            catch (Exception ex) { Trace.TraceWarning(ex.ToString()); }
+            finally { sync.Release(); }
         }
     }
-    }
-
-    
-
+}

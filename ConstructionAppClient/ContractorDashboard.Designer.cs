@@ -64,6 +64,7 @@ namespace ConstructionAppClient
             this.lblChooseWorker = new System.Windows.Forms.Label();
             this.cboxAssignWorker = new System.Windows.Forms.ComboBox();
             this.pnlMySites = new System.Windows.Forms.Panel();
+            this.btnClearSites = new System.Windows.Forms.Button();
             this.lviewSites = new System.Windows.Forms.ListView();
             this.SiteName = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.SiteAddress = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
@@ -695,6 +696,7 @@ namespace ConstructionAppClient
             // 
             // pnlMySites
             // 
+            this.pnlMySites.Controls.Add(this.btnClearSites);
             this.pnlMySites.Controls.Add(this.lviewSites);
             this.pnlMySites.Controls.Add(this.btnCreateSite);
             this.pnlMySites.Controls.Add(this.label1);
@@ -705,6 +707,16 @@ namespace ConstructionAppClient
             this.pnlMySites.Size = new System.Drawing.Size(936, 688);
             this.pnlMySites.TabIndex = 14;
             // 
+            // btnClearSites
+            //
+            this.btnClearSites.Location = new System.Drawing.Point(480, 49);
+            this.btnClearSites.Name = "btnClearSites";
+            this.btnClearSites.Size = new System.Drawing.Size(209, 50);
+            this.btnClearSites.TabIndex = 4;
+            this.btnClearSites.Text = "Clear Sites";
+            this.btnClearSites.UseVisualStyleBackColor = true;
+            this.btnClearSites.Click += new System.EventHandler(this.btnClearSites_Click);
+            //
             // lviewSites
             // 
             this.lviewSites.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] {
@@ -962,6 +974,7 @@ namespace ConstructionAppClient
         private System.Windows.Forms.Label lblDescription;
         private System.Windows.Forms.Label lblAssignWorker;
         private System.Windows.Forms.Panel pnlMySites;
+        private System.Windows.Forms.Button btnClearSites;
         private System.Windows.Forms.Label lblMySites;
         private System.Windows.Forms.Button btnCreateSite;
         private System.Windows.Forms.Label label1;

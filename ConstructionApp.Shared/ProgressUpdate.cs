@@ -14,5 +14,6 @@ namespace ConstructionApp.Shared
         public string PhotoPath { get; set; }
         public DateTime DateSubmitted { get; set; }
         public string Status { get; set; }
+        public Notification Notification { get; set; }
     }
 }

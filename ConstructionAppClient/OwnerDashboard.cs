@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -13,13 +13,13 @@ using SkiaSharp;
 
 namespace ConstructionAppClient
 {
-    public partial class OwnerDashbaord : Form
+    public partial class OwnerDashboard : Form
     {
-        private SignalRClient signalRClient;
+        private PhaseService phaseService;
         private PieChart pieChart;
         private CartesianChart barChart;
 
-        public OwnerDashbaord(User user)
+        public OwnerDashboard(User user)
         {
             InitializeComponent();
 
@@ -31,16 +31,16 @@ namespace ConstructionAppClient
 
             Load += DashboardForm_Load;
             btnRefresh.Click += btnRefresh_Click;
+            FormClosed += (s, ev) => Application.Exit();
         }
 
         private async void DashboardForm_Load(object sender, EventArgs e)
         {
             try
             {
-                signalRClient = new SignalRClient();
-                await signalRClient.ConnectAsync();
+                phaseService = new PhaseService();
 
-                List<Site> sites = await signalRClient.GetAllSitesAsync();
+                List<Site> sites = await phaseService.GetAllSitesAsync();
                 cmbSite.DisplayMember = "SiteName";
                 cmbSite.ValueMember = "SiteID";
                 cmbSite.DataSource = sites;
@@ -74,7 +74,7 @@ namespace ConstructionAppClient
                 ShowPhases(new List<Phase>());
                 return;
             }
-            List<Phase> phases = await signalRClient.GetPhasesBySiteAsync(site.SiteID);
+            List<Phase> phases = await phaseService.GetPhasesBySiteAsync(site.SiteID);
             ShowPhases(phases);
         }
 
@@ -82,11 +82,11 @@ namespace ConstructionAppClient
         private static int ExpectedPercent(Phase p)
         {
             DateTime today = DateTime.Today;
-            if (today <= p.PlannedStart.Date) return 0;
-            if (today >= p.PlannedEnd.Date) return 100;
-            double total = (p.PlannedEnd.Date - p.PlannedStart.Date).TotalDays;
+            if (today <= p.StartDate.GetValueOrDefault(DateTime.Today).Date) return 0;
+            if (today >= p.EstimatedCompletionDate.GetValueOrDefault(DateTime.Today).Date) return 100;
+            double total = (p.EstimatedCompletionDate.GetValueOrDefault(DateTime.Today).Date - p.StartDate.GetValueOrDefault(DateTime.Today).Date).TotalDays;
             if (total <= 0) return 100;
-            double elapsed = (today - p.PlannedStart.Date).TotalDays;
+            double elapsed = (today - p.StartDate.GetValueOrDefault(DateTime.Today).Date).TotalDays;
             return (int)Math.Round(elapsed / total * 100);
         }
 
@@ -94,24 +94,23 @@ namespace ConstructionAppClient
         private static string StatusFor(Phase p, int expected)
         {
             if (p.PercentComplete >= 100) return "Complete";
-            if (DateTime.Today < p.PlannedStart.Date) return "Not started";
+            if (DateTime.Today < p.StartDate.GetValueOrDefault(DateTime.Today).Date) return "Not started";
             return p.PercentComplete < expected - 10 ? "Delayed" : "On track";
         }
 
         private void ShowPhases(List<Phase> phases)
         {
-            List<PhaseStatusRow> rows = new List<PhaseStatusRow>();
+            List<Phase> rows = new List<Phase>();
             foreach (Phase p in phases)
             {
                 int expected = ExpectedPercent(p);
-                rows.Add(new PhaseStatusRow
+                rows.Add(new Phase
                 {
-                    Stage = p.stage.ToString(),
-                    Start = p.PlannedStart.ToShortDateString(),
-                    End = p.PlannedEnd.ToShortDateString(),
-                    ActualPercent = Convert.ToInt16(p.PercentComplete),
-                    ExpectedPercent = expected,
-                    Status = StatusFor(p, expected)
+                    PhaseName = p.PhaseName,
+                    StartDate = p.StartDate,
+                    EstimatedCompletionDate = p.EstimatedCompletionDate,
+                    PercentComplete = p.PercentComplete,
+                    status = StatusFor(p, expected)
                 });
             }
             gridStatus.DataSource = rows;
@@ -124,12 +123,12 @@ namespace ConstructionAppClient
                 lblStatus.Text = "Status: no phases yet";
                 lblStatus.ForeColor = Color.Gray;
             }
-            else if (rows.Any(r => r.Status == "Delayed"))
+            else if (rows.Any(r => r.status == "Delayed"))
             {
                 lblStatus.Text = "Status: DELAYED";
                 lblStatus.ForeColor = Color.Firebrick;
             }
-            else if (rows.All(r => r.Status == "Complete"))
+            else if (rows.All(r => r.status == "Complete"))
             {
                 lblStatus.Text = "Status: COMPLETE";
                 lblStatus.ForeColor = Color.SeaGreen;
@@ -165,19 +164,19 @@ namespace ConstructionAppClient
                 new ColumnSeries<double>
                 {
                     Name = "Actual %",
-                    Values = rows.Select(r => (double)r.ActualPercent).ToArray(),
+                    Values = rows.Select(r => (double)r.PercentComplete).ToArray(),
                     Fill = new SolidColorPaint(SKColors.SteelBlue)
                 },
                 new ColumnSeries<double>
                 {
                     Name = "Expected %",
-                    Values = rows.Select(r => (double)r.ExpectedPercent).ToArray(),
+                    Values = rows.Select(r => (double)ExpectedPercent(r)).ToArray(),
                     Fill = new SolidColorPaint(SKColors.Orange)
                 }
             };
             barChart.XAxes = new Axis[]
             {
-                new Axis { Labels = rows.Select(r => r.Stage).ToArray() }
+                new Axis { Labels = rows.Select(r => r.PhaseName).ToArray() }
             };
             barChart.YAxes = new Axis[]
             {
@@ -185,14 +184,5 @@ namespace ConstructionAppClient
             };
         }
     }
-
-    public class PhaseStatusRow
-    {
-        public string Stage { get; set; }
-        public string Start { get; set; }
-        public string End { get; set; }
-        public int ActualPercent { get; set; }
-        public int ExpectedPercent { get; set; }
-        public string Status { get; set; }
-    }
 }
+

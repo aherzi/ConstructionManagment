@@ -1,41 +1,48 @@
 using ConstructionApp.Shared;
-using Newtonsoft.Json;
 using System;
-using System.Net;
-using System.Net.Http;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace ConstructionAppClient
 {
+    // Retained for the existing forms. Authentication is entirely client-side.
     public static class ApiSession
     {
-        public static CookieContainer Cookies { get; } = new CookieContainer();
-        public static HttpClient HttpClient { get; } = new HttpClient(new HttpClientHandler
-        {
-            CookieContainer = Cookies,
-            UseCookies = true
-        }) { BaseAddress = new Uri("https://localhost:7071/") };
+        public static User CurrentUser { get; private set; }
+        public static SignalRClient Notifications { get; private set; }
+        public static DatabaseManager Database => new DatabaseManager();
 
         public static async Task<bool> SignInAsync(User credentials)
         {
-            using (var content = new StringContent(JsonConvert.SerializeObject(credentials), Encoding.UTF8, "application/json"))
-            using (var response = await HttpClient.PostAsync("api/auth/login", content))
-            {
-                if (response.StatusCode == HttpStatusCode.Unauthorized) return false;
-                response.EnsureSuccessStatusCode();
-                var account = JsonConvert.DeserializeObject<User>(await response.Content.ReadAsStringAsync());
-                if (account == null) throw new InvalidOperationException("The server did not return the signed-in account.");
-                credentials.userid = account.userid;
-                credentials.role = account.role;
-                return true;
-            }
+            await SignOutAsync();
+            var account = await Task.Run(() => Database.GetAuthenticatedUser(credentials));
+            if (account == null) return false;
+            await Task.Run(() => Database.EnsureNotificationSchema());
+            credentials.userid = account.userid;
+            credentials.role = account.role;
+            CurrentUser = credentials;
+            Notifications = new SignalRClient();
+            await Notifications.ConnectAsync();
+            return true;
         }
 
         public static async Task SignOutAsync()
         {
-            using (var response = await HttpClient.PostAsync("api/auth/logout", null))
-                response.EnsureSuccessStatusCode();
+            var notifications = Notifications;
+            Notifications = null;
+            CurrentUser = null;
+            if (notifications != null) await notifications.DisconnectAsync();
+        }
+
+        public static User RequireUser()
+        {
+            return CurrentUser ?? throw new UnauthorizedAccessException("Sign in first.");
+        }
+
+        public static User RequireRole(User.Role role)
+        {
+            User user = RequireUser();
+            if (user.role != role) throw new UnauthorizedAccessException("This operation requires the " + role + " role.");
+            return user;
         }
     }
 }
