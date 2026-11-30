@@ -3,7 +3,7 @@
     using ConstructionApp.Shared;
     using Microsoft.AspNetCore.Http.HttpResults;
     using Microsoft.AspNetCore.Mvc;
-    
+
 
     public class SiteService
     {
@@ -22,7 +22,12 @@
         {
             return dbmanager.GetContractorSites(contractorId);
         }
+
+        public Task<int> AddSiteAsync(Site site)
+        {
+            return Task.FromResult(dbmanager.AddSite(site));
         }
-        
+
     }
+}
 

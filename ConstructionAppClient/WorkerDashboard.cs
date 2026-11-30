@@ -1,5 +1,7 @@
 ﻿using ConstructionApp.Shared;
+using Microsoft.AspNetCore.SignalR.Client;
 using System;
+using Newtonsoft.Json;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -8,9 +10,9 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using Microsoft.AspNetCore.SignalR.Client;
 
 
 namespace ConstructionAppClient
@@ -21,10 +23,7 @@ namespace ConstructionAppClient
         private readonly SignalRClient signalRClient;
         private string selectedFilePath;
         private bool loadingSites;
-        private static readonly HttpClient httpClient = new HttpClient
-        {
-            BaseAddress = new Uri("https://localhost:7071/")
-        };
+        private static readonly HttpClient httpClient = ApiSession.HttpClient;
         public WorkerDashboard()
         {
             InitializeComponent();
@@ -45,10 +44,11 @@ namespace ConstructionAppClient
                 ShowPanel(pnlContent);
                 if (signedInWorker != null) await LoadSitesAsync();
             };
-            btnSubmitUpdates.Click += (sender, e) => ShowSubmitUpdates();
+            btnSubmitUpdates.Click += async (sender, e) => await ShowSubmitUpdates();
             btnMyUpdates.Click += (sender, e) => ShowPanel(pnlMyUpdates);
-            btnSubmitProgressUpdate.Click += (sender, e) => ShowSubmitUpdates();
+            btnSubmitProgressUpdate.Click += async (sender, e) => await ShowSubmitUpdates();
             btnUpdateStatus.Click += (sender, e) => ShowPanel(pnlMyUpdates);
+
         }
 
         public WorkerDashboard(User worker, SignalRClient client) : this()
@@ -71,11 +71,39 @@ namespace ConstructionAppClient
             btnMyUpdates.BackColor = selectedPanel == pnlMyUpdates ? selectedColor : Color.White;
         }
 
-        private void ShowSubmitUpdates()
+        private async Task ShowSubmitUpdates()
         {
             var selectedSite = dataGridView1.CurrentRow?.DataBoundItem as AssignedSite;
-            if (selectedSite != null) cboxUpdateSite.SelectedValue = selectedSite.SiteId;
-            ShowPanel(pnlSubmitUpdates);
+            if (selectedSite != null)
+            {
+                cboxUpdateSite.SelectedValue = selectedSite.SiteId;
+                ShowPanel(pnlSubmitUpdates);
+                cboxPhases.DataSource = null;
+                cboxPhases.Enabled = false;
+                try
+                {
+                    var phases = await signalRClient.GetPhasesBySiteAsync(selectedSite.SiteId);
+                    if (IsDisposed) return;
+
+                    cboxPhases.DisplayMember = nameof(Phase.PhaseName);
+                    cboxPhases.ValueMember = nameof(Phase.PhaseID);
+                    cboxPhases.DataSource = phases;
+                    cboxPhases.SelectedIndex = -1;
+                    cboxPhases.Enabled = phases.Count > 0;
+
+                    if (phases.Count == 0)
+                        MessageBox.Show("No construction phases are assigned to this site yet.");
+                }
+                catch (Exception ex)
+                {
+                    if (!IsDisposed)
+                        MessageBox.Show("Could not load construction phases: " + ex.Message);
+                }
+            }
+            else
+            {
+                MessageBox.Show("Select a Site on the Dashboard");
+            }
         }
 
         private async Task LoadSitesAsync()
@@ -116,8 +144,18 @@ namespace ConstructionAppClient
             }
         }
 
-        private void btnLogOut_Click(object sender, EventArgs e)
+        private async void btnLogOut_Click(object sender, EventArgs e)
         {
+            try
+            {
+                await ApiSession.SignOutAsync();
+                if (signalRClient != null) await signalRClient.DisconnectAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not sign out: " + ex.Message);
+                return;
+            }
             LoginForm loginform = new LoginForm();
             loginform.Show();
             this.Close();
@@ -125,7 +163,7 @@ namespace ConstructionAppClient
 
         private void btnUpload_Click(object sender, EventArgs e)
         {
-            openFileDialog1.ShowDialog();
+            openFileDialog1.Filter = "Images (*.jpg;*.jpeg;*.png;*.gif;*.bmp)|*.jpg;*.jpeg;*.png;*.gif;*.bmp";
             if (openFileDialog1.ShowDialog() == DialogResult.OK)
             {
                 selectedFilePath = openFileDialog1.FileName;
@@ -136,33 +174,42 @@ namespace ConstructionAppClient
 
         private async void btnSubmitUpdate_Click(object sender, EventArgs e)
         {
-            using (var content = new MultipartFormDataContent())
+            if (cboxUpdateSite.SelectedItem == null || cboxPhases.SelectedItem == null)
             {
-                content.Add(new StringContent(
-                    cboxUpdateSite.SelectedValue.ToString()), "SiteID");
-
-                content.Add(new StringContent(
-                    cboxPhases.SelectedValue.ToString()), "PhaseID");
-
-                content.Add(new StringContent(
-                    txtUpdateDescription.Text), "Description");
-
-                byte[] photo = File.ReadAllBytes(selectedFilePath);
-
-                content.Add(new ByteArrayContent(photo),
-                    "Photo", Path.GetFileName(selectedFilePath));
-
-                var response = await httpClient.PostAsync(
-                    "api/progressupdates", content);
-
-                if (response.IsSuccessStatusCode)
+                MessageBox.Show("Select an assigned site and construction phase.");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(txtUpdateDescription.Text) || !File.Exists(selectedFilePath))
+            {
+                MessageBox.Show("Enter a description and select a photo.");
+                return;
+            }
+            if (new FileInfo(selectedFilePath).Length > 10 * 1024 * 1024)
+            {
+                MessageBox.Show("The photo must be no larger than 10 MB.");
+                return;
+            }
+            btnSubmitUpdate.Enabled = false;
+            try
+            {
+                var dto = new SubmitUpdateDTO
                 {
-                    MessageBox.Show("Update submitted successfully!");
-                }
-                else
-                {
-                    MessageBox.Show("Failed to submit update.");
-                }
+                    SiteID = Convert.ToInt32(cboxUpdateSite.SelectedValue),
+                    PhaseID = Convert.ToInt32(cboxPhases.SelectedValue),
+                    Description = txtUpdateDescription.Text.Trim(),
+                    Photo = File.ReadAllBytes(selectedFilePath),
+                    PhotoName = Path.GetFileName(selectedFilePath)
+                };
+                await new ProgressUpdateApiClient(httpClient).SubmitUpdateAsync(dto);
+                if (!IsDisposed) MessageBox.Show("Update submitted successfully!");
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed) MessageBox.Show(ex.Message);
+            }
+            finally
+            {
+                if (!IsDisposed) btnSubmitUpdate.Enabled = true;
             }
         }
     }

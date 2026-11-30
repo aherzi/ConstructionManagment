@@ -2,6 +2,7 @@ using ConstructionApp.Shared;
 using System;
 using System.Collections.Generic;
 using System.Data.OleDb;
+using System.Security.Cryptography.X509Certificates;
 using static ConstructionApp.Shared.Phase;
 namespace ConstructionAppServer
 
@@ -9,10 +10,19 @@ namespace ConstructionAppServer
 
     public class DatabaseManager
     {
-        private readonly string databasePath;
-
-        public DatabaseManager(IConfiguration configuration, IWebHostEnvironment environment)
+        private static readonly string[] DefaultPhaseNames =
         {
+            "Planning", "Foundation", "Framing", "Roofing", "Plumbing", "Electrical", "Finishing"
+        };
+
+        private readonly string databasePath;
+        private readonly string photoDirectory;
+        private readonly ILogger<DatabaseManager> logger;
+
+        public DatabaseManager(IConfiguration configuration, IWebHostEnvironment environment, ILogger<DatabaseManager>? logger = null)
+        {
+            this.logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<DatabaseManager>.Instance;
+            photoDirectory = Path.Combine(environment.ContentRootPath, "App_Data", "ProgressPhotos");
             databasePath = Path.GetFullPath(configuration["Database:Path"]
                 ?? Path.Combine(environment.ContentRootPath, "Construction_Management_DB.accdb"), environment.ContentRootPath);
             if (!File.Exists(databasePath))
@@ -34,6 +44,23 @@ namespace ConstructionAppServer
             {
                 connection.Close();
             }
+        }
+        public User? GetAuthenticatedUser(User credentials)
+        {
+            using var connection = GetConnection();
+            connection.Open();
+            using var command = new OleDbCommand(
+                "SELECT [UserID], [Username], [Role] FROM [UserAccount] WHERE [Username] = ? AND [Password] = ?", connection);
+            command.Parameters.Add("@Username", OleDbType.VarWChar).Value = credentials.username;
+            command.Parameters.Add("@Password", OleDbType.VarWChar).Value = credentials.password;
+            using var reader = command.ExecuteReader();
+            if (!reader.Read()) return null;
+            return new User
+            {
+                userid = Convert.ToInt32(reader["UserID"]),
+                username = Convert.ToString(reader["Username"]) ?? string.Empty,
+                role = (User.Role)Convert.ToInt32(reader["Role"])
+            };
         }
         public bool UserExists(User user)
         {
@@ -193,7 +220,7 @@ namespace ConstructionAppServer
                 {
                     command.Parameters.AddWithValue("@Username", user.username);
                     command.Parameters.AddWithValue("@Password", user.password);
-                    int count = Convert.ToInt32(command.ExecuteScalar());    
+                    int count = Convert.ToInt32(command.ExecuteScalar());
                     return count > 0;
                 }
             }
@@ -218,39 +245,48 @@ namespace ConstructionAppServer
         {
             if (site.owner == null || site.owner.OwnerID <= 0)
                 throw new ArgumentException("Select a property owner.", nameof(site));
+            if (site.contractor == null || site.contractor.ContractorID <= 0)
+                throw new ArgumentException("A valid contractor is required.", nameof(site));
             using (OleDbConnection connection = GetConnection())
             {
                 connection.Open();
-                using (OleDbCommand ownerLookup = new OleDbCommand(
-                    "SELECT COUNT(*) FROM [Owner] AS o INNER JOIN [UserAccount] AS u ON o.[UserID] = u.[UserID] " +
-                    "WHERE o.[OwnerID] = ? AND u.[Role] = ?", connection))
+                using (OleDbTransaction transaction = connection.BeginTransaction())
                 {
-                    ownerLookup.Parameters.Add("@OwnerID", OleDbType.Integer).Value = site.owner.OwnerID;
-                    ownerLookup.Parameters.Add("@Role", OleDbType.Integer).Value = (int)User.Role.Owner;
-                    if (Convert.ToInt32(ownerLookup.ExecuteScalar()) == 0)
-                        throw new ArgumentException("The selected property owner does not exist.", nameof(site));
-                }
-                string query = "INSERT INTO Site ([ContractorID],[SiteName],[Address],[StartDate],[EstimatedCompletionDate],[Zoning],[Description],[DateCreated],[OwnerID]) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-                using (OleDbCommand command = new OleDbCommand(query, connection))
-                {
-                    command.Parameters.Add("@ContractorID", OleDbType.Integer).Value = site.contractor.ContractorID;
-                    command.Parameters.Add("@SiteName", OleDbType.VarWChar).Value = site.SiteName;
-                    command.Parameters.Add("@Address", OleDbType.VarWChar).Value = site.Address;
-                    command.Parameters.Add("@StartDate", OleDbType.Date).Value = site.StartDate;
-                    command.Parameters.Add("@EstimatedCompletionDate", OleDbType.Date).Value = site.EstimatedCompletionDate;
-                    command.Parameters.Add("@Zoning", OleDbType.Integer).Value = (int)site.zoning;
-                    command.Parameters.Add("@Description", OleDbType.LongVarWChar).Value = site.Description ?? "";
-                    command.Parameters.Add("@DateCreated", OleDbType.Date).Value = site.DateCreated;
-                    command.Parameters.Add("@OwnerID", OleDbType.Integer).Value = site.owner.OwnerID;
-                    int rowsAffected = command.ExecuteNonQuery();
-                    if (rowsAffected > 0)
+                    using (OleDbCommand ownerLookup = new OleDbCommand(
+                        "SELECT COUNT(*) FROM [Owner] AS o INNER JOIN [UserAccount] AS u ON o.[UserID] = u.[UserID] " +
+                        "WHERE o.[OwnerID] = ? AND u.[Role] = ?", connection, transaction))
                     {
-                        using (OleDbCommand identity = new OleDbCommand("SELECT @@IDENTITY", connection))
-                        {
-                            site.SiteID = Convert.ToInt32(identity.ExecuteScalar());
-                        }
+                        ownerLookup.Parameters.Add("@OwnerID", OleDbType.Integer).Value = site.owner.OwnerID;
+                        ownerLookup.Parameters.Add("@Role", OleDbType.Integer).Value = (int)User.Role.Owner;
+                        if (Convert.ToInt32(ownerLookup.ExecuteScalar()) == 0)
+                            throw new ArgumentException("The selected property owner does not exist.", nameof(site));
                     }
-                    return rowsAffected > 0;
+                    string query = "INSERT INTO Site ([ContractorID],[SiteName],[Address],[StartDate],[EstimatedCompletionDate],[Zoning],[Description],[DateCreated],[OwnerID]) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    using (OleDbCommand command = new OleDbCommand(query, connection, transaction))
+                    {
+                        command.Parameters.Add("@ContractorID", OleDbType.Integer).Value = site.contractor.ContractorID;
+                        command.Parameters.Add("@SiteName", OleDbType.VarWChar).Value = site.SiteName;
+                        command.Parameters.Add("@Address", OleDbType.VarWChar).Value = site.Address;
+                        command.Parameters.Add("@StartDate", OleDbType.Date).Value = site.StartDate;
+                        command.Parameters.Add("@EstimatedCompletionDate", OleDbType.Date).Value = site.EstimatedCompletionDate;
+                        command.Parameters.Add("@Zoning", OleDbType.Integer).Value = (int)site.zoning;
+                        command.Parameters.Add("@Description", OleDbType.LongVarWChar).Value = site.Description ?? "";
+                        command.Parameters.Add("@DateCreated", OleDbType.Date).Value = site.DateCreated;
+                        command.Parameters.Add("@OwnerID", OleDbType.Integer).Value = site.owner.OwnerID;
+                        int rowsAffected = command.ExecuteNonQuery();
+                        if (rowsAffected != 1)
+                            return false;
+
+                        int siteId;
+                        using (OleDbCommand identity = new OleDbCommand("SELECT @@IDENTITY", connection, transaction))
+                        {
+                            siteId = Convert.ToInt32(identity.ExecuteScalar());
+                        }
+                        AssignDefaultPhases(connection, transaction, siteId);
+                        transaction.Commit();
+                        site.SiteID = siteId;
+                        return true;
+                    }
                 }
             }
         }
@@ -458,15 +494,24 @@ namespace ConstructionAppServer
             using (OleDbConnection connection = GetConnection())
             {
                 connection.Open();
-                string query = "INSERT INTO [Phase] ([SiteID], [Stage], [Description], [PlannedStart], [PlannedEnd], [PercentComplete]) VALUES (?, ?, ?, ?, ?, ?)";
+                string query = "INSERT INTO [SitePhase] ([SiteID],[PhaseID], [Status], [StartDate], [CompletionDate], [EstimatedCompletionDate], [PercentComplete]) VALUES (?, ?, ?, ?, ?, ?,?)";
                 using (OleDbCommand command = new OleDbCommand(query, connection))
                 {
                     command.Parameters.AddWithValue("?", phase.site.SiteID);
-                    command.Parameters.AddWithValue("?", phase.stage);
-                    command.Parameters.AddWithValue("?", phase.Description ?? "");
-                    command.Parameters.Add("?", OleDbType.Date).Value = phase.PlannedStart;
-                    command.Parameters.Add("?", OleDbType.Date).Value = phase.PlannedEnd;
+                    command.Parameters.AddWithValue("?", phase.PhaseID);
+                    command.Parameters.AddWithValue("?",phase.status ?? "Not Started");
+
+                    command.Parameters.Add("?", OleDbType.Date).Value =
+                        (object)phase.StartDate ?? DBNull.Value;
+
+                    command.Parameters.Add("?", OleDbType.Date).Value =
+                        (object)phase.CompletionDate ?? DBNull.Value;
+
+                    command.Parameters.Add("?", OleDbType.Date).Value =
+                        (object)phase.EstimatedCompletionDate ?? DBNull.Value;
+
                     command.Parameters.AddWithValue("?", phase.PercentComplete);
+
                     return command.ExecuteNonQuery() > 0;
                 }
             }
@@ -474,18 +519,33 @@ namespace ConstructionAppServer
 
         public bool UpdatePhase(Phase phase)
         {
-            using (OleDbConnection connection =GetConnection())
+            using (OleDbConnection connection = GetConnection())
             {
                 connection.Open();
-                string query = "UPDATE [Phase] SET [Stage] = ?, [Description] = ?, [PlannedStart] = ?, [PlannedEnd] = ?, [PercentComplete] = ? WHERE [PhaseID] = ?";
-                using (OleDbCommand command = new OleDbCommand(query, connection))
+
+                string query = @"UPDATE [SitePhase] SET [Status] = ?,[StartDate] = ?,[CompletionDate] = ?,[EstimatedCompletionDate] = ?,[PercentComplete] = ?
+                                WHERE [SiteID] = ? AND [PhaseID] = ?";
+
+                using (OleDbCommand command =
+                    new OleDbCommand(query, connection))
                 {
-                    command.Parameters.AddWithValue("?", phase.stage);
-                    command.Parameters.AddWithValue("?", phase.Description ?? "");
-                    command.Parameters.Add("?", OleDbType.Date).Value = phase.PlannedStart;
-                    command.Parameters.Add("?", OleDbType.Date).Value = phase.PlannedEnd;
+                    command.Parameters.AddWithValue("?",
+                        phase.status ?? "Not Started");
+
+                    command.Parameters.Add("?", OleDbType.Date).Value =
+                        (object)phase.StartDate ?? DBNull.Value;
+
+                    command.Parameters.Add("?", OleDbType.Date).Value =
+                        (object)phase.CompletionDate ?? DBNull.Value;
+
+                    command.Parameters.Add("?", OleDbType.Date).Value =
+                        (object)phase.EstimatedCompletionDate ?? DBNull.Value;
+
                     command.Parameters.AddWithValue("?", phase.PercentComplete);
+
+                    command.Parameters.AddWithValue("?", phase.site.SiteID);
                     command.Parameters.AddWithValue("?", phase.PhaseID);
+
                     return command.ExecuteNonQuery() > 0;
                 }
             }
@@ -497,55 +557,43 @@ namespace ConstructionAppServer
             using (OleDbConnection connection = GetConnection())
             {
                 connection.Open();
-                string query = "SELECT [PhaseID], [SiteID], [Stage], [Description], [PlannedStart], [PlannedEnd], [PercentComplete] FROM [Phase] WHERE [SiteID] = ?";
+                string query = @"SELECT p.[PhaseID], p.[PhaseName], p.[Description] FROM [SitePhase] AS sp
+                                INNER JOIN [Phase] AS p
+                                ON sp.[PhaseID] = p.[PhaseID]
+                                WHERE sp.[SiteID] = ?
+                                ORDER BY p.[DefaultSequence]";
+
                 using (OleDbCommand command = new OleDbCommand(query, connection))
                 {
-                    command.Parameters.AddWithValue("?", siteId);
+                    command.Parameters.Add("@SiteID", OleDbType.Integer).Value = siteId;
+
                     using (OleDbDataReader reader = command.ExecuteReader())
                     {
                         while (reader.Read())
                         {
-                            Phase phase = new Phase();
-                            phase.PhaseID = Convert.ToInt32(reader[0]);
-                            phase.site.SiteID = Convert.ToInt32(reader[1]);
-
-                            if (!reader.IsDBNull(2))
+                            phases.Add(new Phase
                             {
-                                phase.stage = (Phase.Stage)Enum.Parse(
-                                    typeof(Phase.Stage),
-                                    reader[2].ToString(),
-                                    true);
-                            }
+                                PhaseID = Convert.ToInt32(reader["PhaseID"]),
+                                PhaseName = Convert.ToString(reader["PhaseName"]),
+                                Description = Convert.ToString(reader["Description"]),
+                                site = new Site { SiteID = siteId }
+                            });
 
-                          
 
-                            phase.Description = reader.IsDBNull(3) ? "" : reader[3].ToString();
-                            phase.PlannedStart = reader.IsDBNull(4) ? DateTime.Today : Convert.ToDateTime(reader[4]);
-                            phase.PlannedEnd = reader.IsDBNull(5) ? DateTime.Today : Convert.ToDateTime(reader[5]);
-                            phase.PercentComplete = reader.IsDBNull(6) ? 0 : Convert.ToInt32(reader[6]);
-                            phases.Add(phase);
+
+
+
                         }
                     }
                 }
             }
             return phases;
         }
-        public bool AddSite(Site site)
+        public int AddSite(Site site)
         {
-            using (OleDbConnection connection = GetConnection())
-            {
-                connection.Open();
-                string query = "INSERT INTO [Site] ([SiteName], [Address], [OwnerID], [ContractorID], [StartDate]) VALUES (?, ?, ?, ?, ?)";
-                using (OleDbCommand command = new OleDbCommand(query, connection))
-                {
-                    command.Parameters.AddWithValue("?", site.SiteName);
-                    command.Parameters.AddWithValue("?", site.Address);
-                    command.Parameters.AddWithValue("?", site.owner.OwnerID);
-                    command.Parameters.AddWithValue("?", site.contractor.ContractorID);
-                    command.Parameters.Add("?", OleDbType.Date).Value = site.StartDate;
-                    return command.ExecuteNonQuery() > 0;
-                }
-            }
+            if (!CreateSite(site))
+                throw new InvalidOperationException("Failed to create the site and its default phases.");
+            return site.SiteID;
         }
 
         public List<Site> GetAllSites()
@@ -581,8 +629,7 @@ namespace ConstructionAppServer
             {
                 connection.Open();
                 // WorkerID belongs to Worker, not UserAccount. Include every assignment status.
-                const string query = @"
-                    SELECT s.[SiteID], s.[SiteName], s.[Address],
+                const string query = @"SELECT s.[SiteID], s.[SiteName], s.[Address],
                            a.[DateAssigned], a.[AssignmentStatus]
                     FROM (([Site] AS s
                     INNER JOIN [AssignedWorker] AS a ON s.[SiteID] = a.[SiteID])
@@ -613,6 +660,226 @@ namespace ConstructionAppServer
                 }
             }
             return sites;
+        }
+        public async Task<int> SaveProgressUpdateAsync(ProgressUpdate update, byte[] photo)
+        {
+            string extension = PhotoUpload.GetExtension(photo);
+            Directory.CreateDirectory(photoDirectory);
+            string photoPath = Path.Combine(photoDirectory, Guid.NewGuid().ToString("N") + extension);
+            try
+            {
+                await File.WriteAllBytesAsync(photoPath, photo);
+                using var connection = GetConnection();
+                connection.Open();
+                using var transaction = connection.BeginTransaction();
+                int updateId = AddProgressUpdate(connection, transaction, update);
+                using (var command = new OleDbCommand(
+                    "INSERT INTO [ProgressPhoto] ([ProgressUpdateID], [PhotoPath], [PhotoHash], [UploadedAt]) VALUES (?, ?, ?, ?)",
+                    connection, transaction))
+                {
+                    command.Parameters.Add("@ProgressUpdateID", OleDbType.Integer).Value = updateId;
+                    command.Parameters.Add("@PhotoPath", OleDbType.VarWChar).Value = photoPath;
+                    command.Parameters.Add("@PhotoHash", OleDbType.VarWChar).Value = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(photo));
+                    command.Parameters.Add("@UploadedAt", OleDbType.Date).Value = update.DateSubmitted;
+                    command.ExecuteNonQuery();
+                }
+                transaction.Commit();
+                update.UpdateID = updateId;
+                update.PhotoPath = photoPath;
+                return updateId;
+            }
+            catch
+            {
+                try { File.Delete(photoPath); }
+                catch (Exception cleanupError) { logger.LogWarning(cleanupError, "Could not remove an unsaved progress photo."); }
+                throw;
+            }
+        }
+        public bool IsPhaseInSite(int phaseId, int siteId)
+        {
+            using (OleDbConnection conn = GetConnection())
+            {
+                conn.Open();
+
+                string query = @"SELECT COUNT(*) FROM [SitePhase]
+                         WHERE PhaseID = ? AND SiteID = ?";
+
+                using (OleDbCommand cmd = new OleDbCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("PhaseID", phaseId);
+                    cmd.Parameters.AddWithValue("SiteID", siteId);
+
+                    int count = Convert.ToInt32(cmd.ExecuteScalar());
+
+                    return count > 0;
+                }
+            }
+        }
+        public bool IsWorkerAssigned(int workerid, int siteid)
+        {
+            using (OleDbConnection conn = GetConnection())
+            {
+                conn.Open();
+
+                string query = @"SELECT COUNT(*) FROM [AssignedWorker]
+                         WHERE WorkerID = ? AND SiteID = ? AND AssignmentStatus = 'Assigned'";
+
+                using (OleDbCommand cmd = new OleDbCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("WorkerID", workerid);
+                    cmd.Parameters.AddWithValue("SiteID", siteid);
+
+                    int count = Convert.ToInt32(cmd.ExecuteScalar());
+
+                    return count > 0;
+                }
+            }
+
+        }
+        public int? GetWorkerIDForUser(int userId)
+        {
+            using (OleDbConnection connection = GetConnection())
+            {
+                connection.Open();
+                using (var command = new OleDbCommand(
+                    "SELECT w.[WorkerID] FROM [Worker] AS w " +
+                    "INNER JOIN [UserAccount] AS u ON w.[UserID] = u.[UserID] " +
+                    "WHERE w.[UserID] = ? AND u.[Role] = ?", connection))
+                {
+                    command.Parameters.Add("@UserID", OleDbType.Integer).Value = userId;
+                    command.Parameters.Add("@Role", OleDbType.Integer).Value = (int)User.Role.Worker;
+                    object? workerId = command.ExecuteScalar();
+                    return workerId == null || workerId == DBNull.Value
+                        ? (int?)null : Convert.ToInt32(workerId);
+                }
+            }
+        }
+        public int GetContractorUserID(int siteid)
+        {
+            using (OleDbConnection conn = GetConnection())
+            {
+                conn.Open();
+                string query = @"SELECT c.UserID FROM [Site] as s inner join Contractor as c
+                          ON c.ContractorID=s.ContractorID WHERE s.SiteID=?";
+                using (OleDbCommand cmd = new OleDbCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("SiteID", siteid);
+                    return Convert.ToInt32(cmd.ExecuteScalar());
+                }
+            }
+
+        }
+        public int AddProgressUpdate(ProgressUpdate update)
+        {
+            using (OleDbConnection conn = GetConnection())
+            {
+                conn.Open();
+                using var transaction = conn.BeginTransaction();
+                int updateId = AddProgressUpdate(conn, transaction, update);
+                transaction.Commit();
+                return updateId;
+            }
+        }
+
+        private static int AddProgressUpdate(OleDbConnection conn, OleDbTransaction transaction, ProgressUpdate update)
+        {
+                string query = @"INSERT INTO ProgressUpdate(WorkerID,SiteID,PhaseID,[Description],DateSubmitted,[Status])
+                                VALUES(?, ?, ?, ?, ?, ?)";
+
+                using (OleDbCommand cmd = new OleDbCommand(query, conn, transaction))
+                {
+                    cmd.Parameters.Add("WorkerID", OleDbType.Integer).Value = update.WorkerID;
+                    cmd.Parameters.Add("SiteID", OleDbType.Integer).Value = update.SiteID;
+                    cmd.Parameters.Add("PhaseID", OleDbType.Integer).Value = update.PhaseID;
+                    cmd.Parameters.Add("Description", OleDbType.LongVarWChar).Value = update.Description;
+                    cmd.Parameters.Add("DateSubmitted", OleDbType.Date).Value = update.DateSubmitted;
+                    cmd.Parameters.Add("Status", OleDbType.VarWChar).Value = update.Status;
+
+
+                    cmd.ExecuteNonQuery();
+                    cmd.CommandText = "SELECT @@IDENTITY";
+                    cmd.Parameters.Clear();
+
+                    return Convert.ToInt32(cmd.ExecuteScalar());
+                }
+
+
+        }
+        public bool AssignDefaultPhases(int siteId)
+        {
+            if (siteId <= 0)
+                throw new ArgumentException("Invalid site ID.", nameof(siteId));
+            using (OleDbConnection connection = GetConnection())
+            {
+                connection.Open();
+                using (OleDbTransaction transaction = connection.BeginTransaction())
+                {
+                    using (var lookup = new OleDbCommand("SELECT COUNT(*) FROM [Site] WHERE [SiteID] = ?", connection, transaction))
+                    {
+                        lookup.Parameters.Add("@SiteID", OleDbType.Integer).Value = siteId;
+                        if (Convert.ToInt32(lookup.ExecuteScalar()) != 1)
+                            throw new ArgumentException("The site does not exist.", nameof(siteId));
+                    }
+                    AssignDefaultPhases(connection, transaction, siteId);
+                    transaction.Commit();
+                    return true;
+                }
+            }
+        }
+
+        private static void AssignDefaultPhases(OleDbConnection connection, OleDbTransaction transaction, int siteId)
+        {
+            for (int index = 0; index < DefaultPhaseNames.Length; index++)
+            {
+                string phaseName = DefaultPhaseNames[index];
+                int phaseId;
+                using (var lookup = new OleDbCommand(
+                    "SELECT TOP 1 [PhaseID] FROM [Phase] WHERE [PhaseName] = ? ORDER BY [PhaseID]", connection, transaction))
+                {
+                    lookup.Parameters.Add("@PhaseName", OleDbType.VarWChar).Value = phaseName;
+                    object? existingId = lookup.ExecuteScalar();
+                    if (existingId == null || existingId == DBNull.Value)
+                    {
+                        using (var insert = new OleDbCommand(
+                            "INSERT INTO [Phase] ([PhaseName], [Description], [DefaultSequence]) VALUES (?, ?, ?)", connection, transaction))
+                        {
+                            insert.Parameters.Add("@PhaseName", OleDbType.VarWChar).Value = phaseName;
+                            insert.Parameters.Add("@Description", OleDbType.LongVarWChar).Value = phaseName + " construction phase";
+                            insert.Parameters.Add("@Sequence", OleDbType.Integer).Value = index + 1;
+                            insert.ExecuteNonQuery();
+                        }
+                        using (var identity = new OleDbCommand("SELECT @@IDENTITY", connection, transaction))
+                            phaseId = Convert.ToInt32(identity.ExecuteScalar());
+                    }
+                    else
+                    {
+                        phaseId = Convert.ToInt32(existingId);
+                        using (var order = new OleDbCommand(
+                            "UPDATE [Phase] SET [DefaultSequence] = ? WHERE [PhaseID] = ?", connection, transaction))
+                        {
+                            order.Parameters.Add("@Sequence", OleDbType.Integer).Value = index + 1;
+                            order.Parameters.Add("@PhaseID", OleDbType.Integer).Value = phaseId;
+                            order.ExecuteNonQuery();
+                        }
+                    }
+                }
+                using (var lookup = new OleDbCommand(
+                    "SELECT COUNT(*) FROM [SitePhase] WHERE [SiteID] = ? AND [PhaseID] = ?", connection, transaction))
+                {
+                    lookup.Parameters.Add("@SiteID", OleDbType.Integer).Value = siteId;
+                    lookup.Parameters.Add("@PhaseID", OleDbType.Integer).Value = phaseId;
+                    if (Convert.ToInt32(lookup.ExecuteScalar()) > 0)
+                        continue;
+                }
+                using (var insert = new OleDbCommand(
+                    "INSERT INTO [SitePhase] ([SiteID], [PhaseID], [Status]) VALUES (?, ?, ?)", connection, transaction))
+                {
+                    insert.Parameters.Add("@SiteID", OleDbType.Integer).Value = siteId;
+                    insert.Parameters.Add("@PhaseID", OleDbType.Integer).Value = phaseId;
+                    insert.Parameters.Add("@Status", OleDbType.VarWChar).Value = "Not Started";
+                    insert.ExecuteNonQuery();
+                }
+            }
         }
     }
 }

@@ -17,11 +17,17 @@ namespace ConstructionAppClient
 
         private void InitializeComponent()
         {
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle4 = new System.Windows.Forms.DataGridViewCellStyle();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle5 = new System.Windows.Forms.DataGridViewCellStyle();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle6 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle10 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle11 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle12 = new System.Windows.Forms.DataGridViewCellStyle();
             this.pnlPages = new System.Windows.Forms.Panel();
             this.pnlSubmitUpdates = new System.Windows.Forms.Panel();
+            this.pboxPhoto = new System.Windows.Forms.PictureBox();
+            this.btnSubmitUpdate = new System.Windows.Forms.Button();
+            this.cboxPhases = new System.Windows.Forms.ComboBox();
+            this.lblConstructionPhase = new System.Windows.Forms.Label();
+            this.btnUpload = new System.Windows.Forms.Button();
+            this.lblUploadPicture = new System.Windows.Forms.Label();
             this.lblSubmitUpdatesTitle = new System.Windows.Forms.Label();
             this.lblSubmitUpdatesSubtitle = new System.Windows.Forms.Label();
             this.lblUpdateSite = new System.Windows.Forms.Label();
@@ -71,15 +77,10 @@ namespace ConstructionAppClient
             this.btnSubmitUpdates = new System.Windows.Forms.Button();
             this.btnMyUpdates = new System.Windows.Forms.Button();
             this.btnLogOut = new System.Windows.Forms.Button();
-            this.lblUploadPicture = new System.Windows.Forms.Label();
             this.openFileDialog1 = new System.Windows.Forms.OpenFileDialog();
-            this.btnUpload = new System.Windows.Forms.Button();
-            this.lblConstructionPhase = new System.Windows.Forms.Label();
-            this.cboxPhases = new System.Windows.Forms.ComboBox();
-            this.btnSubmitUpdate = new System.Windows.Forms.Button();
-            this.pboxPhoto = new System.Windows.Forms.PictureBox();
             this.pnlPages.SuspendLayout();
             this.pnlSubmitUpdates.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.pboxPhoto)).BeginInit();
             this.pnlContent.SuspendLayout();
             this.tblSummary.SuspendLayout();
             this.pnlAssignedSites.SuspendLayout();
@@ -91,7 +92,6 @@ namespace ConstructionAppClient
             ((System.ComponentModel.ISupportInitialize)(this.dgvMyUpdates)).BeginInit();
             this.pnlHeader.SuspendLayout();
             this.pnlSidebar.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.pboxPhoto)).BeginInit();
             this.SuspendLayout();
             // 
             // pnlPages
@@ -127,6 +127,64 @@ namespace ConstructionAppClient
             this.pnlSubmitUpdates.Size = new System.Drawing.Size(936, 833);
             this.pnlSubmitUpdates.TabIndex = 1;
             this.pnlSubmitUpdates.Visible = false;
+            // 
+            // pboxPhoto
+            // 
+            this.pboxPhoto.Location = new System.Drawing.Point(343, 299);
+            this.pboxPhoto.Name = "pboxPhoto";
+            this.pboxPhoto.Size = new System.Drawing.Size(482, 267);
+            this.pboxPhoto.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom;
+            this.pboxPhoto.TabIndex = 9;
+            this.pboxPhoto.TabStop = false;
+            // 
+            // btnSubmitUpdate
+            // 
+            this.btnSubmitUpdate.Location = new System.Drawing.Point(138, 748);
+            this.btnSubmitUpdate.Name = "btnSubmitUpdate";
+            this.btnSubmitUpdate.Size = new System.Drawing.Size(582, 66);
+            this.btnSubmitUpdate.TabIndex = 8;
+            this.btnSubmitUpdate.Text = "Submit Update";
+            this.btnSubmitUpdate.UseVisualStyleBackColor = true;
+            this.btnSubmitUpdate.Click += new System.EventHandler(this.btnSubmitUpdate_Click);
+            // 
+            // cboxPhases
+            // 
+            this.cboxPhases.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.cboxPhases.DisplayMember = "PhaseName";
+            this.cboxPhases.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cboxPhases.Enabled = false;
+            this.cboxPhases.Location = new System.Drawing.Point(23, 241);
+            this.cboxPhases.Name = "cboxPhases";
+            this.cboxPhases.Size = new System.Drawing.Size(820, 36);
+            this.cboxPhases.TabIndex = 7;
+            this.cboxPhases.ValueMember = "PhaseID";
+            // 
+            // lblConstructionPhase
+            // 
+            this.lblConstructionPhase.Location = new System.Drawing.Point(23, 200);
+            this.lblConstructionPhase.Name = "lblConstructionPhase";
+            this.lblConstructionPhase.Size = new System.Drawing.Size(400, 28);
+            this.lblConstructionPhase.TabIndex = 6;
+            this.lblConstructionPhase.Text = "Construction Phase";
+            // 
+            // btnUpload
+            // 
+            this.btnUpload.Location = new System.Drawing.Point(22, 341);
+            this.btnUpload.Name = "btnUpload";
+            this.btnUpload.Size = new System.Drawing.Size(290, 83);
+            this.btnUpload.TabIndex = 5;
+            this.btnUpload.Text = "Upload Construction Photo";
+            this.btnUpload.UseVisualStyleBackColor = true;
+            this.btnUpload.Click += new System.EventHandler(this.btnUpload_Click);
+            // 
+            // lblUploadPicture
+            // 
+            this.lblUploadPicture.Location = new System.Drawing.Point(23, 296);
+            this.lblUploadPicture.Name = "lblUploadPicture";
+            this.lblUploadPicture.Size = new System.Drawing.Size(400, 28);
+            this.lblUploadPicture.TabIndex = 4;
+            this.lblUploadPicture.Text = "Upload Picture";
             // 
             // lblSubmitUpdatesTitle
             // 
@@ -419,21 +477,21 @@ namespace ConstructionAppClient
             this.dataGridView1.AllowUserToAddRows = false;
             this.dataGridView1.AllowUserToDeleteRows = false;
             this.dataGridView1.AllowUserToResizeRows = false;
-            dataGridViewCellStyle4.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(248)))), ((int)(((byte)(248)))), ((int)(((byte)(248)))));
-            this.dataGridView1.AlternatingRowsDefaultCellStyle = dataGridViewCellStyle4;
+            dataGridViewCellStyle10.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(248)))), ((int)(((byte)(248)))), ((int)(((byte)(248)))));
+            this.dataGridView1.AlternatingRowsDefaultCellStyle = dataGridViewCellStyle10;
             this.dataGridView1.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
             | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
             this.dataGridView1.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
             this.dataGridView1.BackgroundColor = System.Drawing.Color.FromArgb(((int)(((byte)(255)))), ((int)(((byte)(255)))), ((int)(((byte)(255)))));
             this.dataGridView1.BorderStyle = System.Windows.Forms.BorderStyle.None;
-            dataGridViewCellStyle5.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(242)))), ((int)(((byte)(242)))), ((int)(((byte)(242)))));
-            dataGridViewCellStyle5.Font = new System.Drawing.Font("Segoe UI", 9.75F);
-            dataGridViewCellStyle5.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(65)))), ((int)(((byte)(65)))), ((int)(((byte)(65)))));
-            dataGridViewCellStyle5.Padding = new System.Windows.Forms.Padding(10, 0, 0, 0);
-            dataGridViewCellStyle5.SelectionBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(242)))), ((int)(((byte)(242)))), ((int)(((byte)(242)))));
-            dataGridViewCellStyle5.SelectionForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(65)))), ((int)(((byte)(65)))), ((int)(((byte)(65)))));
-            this.dataGridView1.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle5;
+            dataGridViewCellStyle11.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(242)))), ((int)(((byte)(242)))), ((int)(((byte)(242)))));
+            dataGridViewCellStyle11.Font = new System.Drawing.Font("Segoe UI", 9.75F);
+            dataGridViewCellStyle11.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(65)))), ((int)(((byte)(65)))), ((int)(((byte)(65)))));
+            dataGridViewCellStyle11.Padding = new System.Windows.Forms.Padding(10, 0, 0, 0);
+            dataGridViewCellStyle11.SelectionBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(242)))), ((int)(((byte)(242)))), ((int)(((byte)(242)))));
+            dataGridViewCellStyle11.SelectionForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(65)))), ((int)(((byte)(65)))), ((int)(((byte)(65)))));
+            this.dataGridView1.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle11;
             this.dataGridView1.ColumnHeadersHeight = 42;
             this.dataGridView1.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
             this.dataGridView1.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
@@ -442,15 +500,15 @@ namespace ConstructionAppClient
             this.CurrentPhase,
             this.Column3,
             this.Column4});
-            dataGridViewCellStyle6.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
-            dataGridViewCellStyle6.BackColor = System.Drawing.Color.White;
-            dataGridViewCellStyle6.Font = new System.Drawing.Font("Segoe UI", 9.75F);
-            dataGridViewCellStyle6.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(28)))), ((int)(((byte)(28)))), ((int)(((byte)(28)))));
-            dataGridViewCellStyle6.Padding = new System.Windows.Forms.Padding(10, 0, 0, 0);
-            dataGridViewCellStyle6.SelectionBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(230)))), ((int)(((byte)(236)))), ((int)(((byte)(242)))));
-            dataGridViewCellStyle6.SelectionForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(20)))), ((int)(((byte)(20)))), ((int)(((byte)(20)))));
-            dataGridViewCellStyle6.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
-            this.dataGridView1.DefaultCellStyle = dataGridViewCellStyle6;
+            dataGridViewCellStyle12.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            dataGridViewCellStyle12.BackColor = System.Drawing.Color.White;
+            dataGridViewCellStyle12.Font = new System.Drawing.Font("Segoe UI", 9.75F);
+            dataGridViewCellStyle12.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(28)))), ((int)(((byte)(28)))), ((int)(((byte)(28)))));
+            dataGridViewCellStyle12.Padding = new System.Windows.Forms.Padding(10, 0, 0, 0);
+            dataGridViewCellStyle12.SelectionBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(230)))), ((int)(((byte)(236)))), ((int)(((byte)(242)))));
+            dataGridViewCellStyle12.SelectionForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(20)))), ((int)(((byte)(20)))), ((int)(((byte)(20)))));
+            dataGridViewCellStyle12.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
+            this.dataGridView1.DefaultCellStyle = dataGridViewCellStyle12;
             this.dataGridView1.EnableHeadersVisualStyles = false;
             this.dataGridView1.GridColor = System.Drawing.Color.FromArgb(((int)(((byte)(235)))), ((int)(((byte)(235)))), ((int)(((byte)(235)))));
             this.dataGridView1.Location = new System.Drawing.Point(28, 362);
@@ -749,66 +807,9 @@ namespace ConstructionAppClient
             this.btnLogOut.UseVisualStyleBackColor = false;
             this.btnLogOut.Click += new System.EventHandler(this.btnLogOut_Click);
             // 
-            // lblUploadPicture
-            // 
-            this.lblUploadPicture.Location = new System.Drawing.Point(23, 296);
-            this.lblUploadPicture.Name = "lblUploadPicture";
-            this.lblUploadPicture.Size = new System.Drawing.Size(400, 28);
-            this.lblUploadPicture.TabIndex = 4;
-            this.lblUploadPicture.Text = "Upload Picture";
-            // 
             // openFileDialog1
             // 
             this.openFileDialog1.FileName = "openFileDialog1";
-            // 
-            // btnUpload
-            // 
-            this.btnUpload.Location = new System.Drawing.Point(22, 341);
-            this.btnUpload.Name = "btnUpload";
-            this.btnUpload.Size = new System.Drawing.Size(290, 83);
-            this.btnUpload.TabIndex = 5;
-            this.btnUpload.Text = "Upload Construction Photo";
-            this.btnUpload.UseVisualStyleBackColor = true;
-            this.btnUpload.Click += new System.EventHandler(this.btnUpload_Click);
-            // 
-            // lblConstructionPhase
-            // 
-            this.lblConstructionPhase.Location = new System.Drawing.Point(23, 200);
-            this.lblConstructionPhase.Name = "lblConstructionPhase";
-            this.lblConstructionPhase.Size = new System.Drawing.Size(400, 28);
-            this.lblConstructionPhase.TabIndex = 6;
-            this.lblConstructionPhase.Text = "Construction Phase";
-            // 
-            // cboxPhases
-            // 
-            this.cboxPhases.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
-            this.cboxPhases.DisplayMember = "SiteName";
-            this.cboxPhases.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.cboxPhases.Enabled = false;
-            this.cboxPhases.Location = new System.Drawing.Point(23, 241);
-            this.cboxPhases.Name = "cboxPhases";
-            this.cboxPhases.Size = new System.Drawing.Size(820, 36);
-            this.cboxPhases.TabIndex = 7;
-            this.cboxPhases.ValueMember = "SiteId";
-            // 
-            // btnSubmitUpdate
-            // 
-            this.btnSubmitUpdate.Location = new System.Drawing.Point(138, 748);
-            this.btnSubmitUpdate.Name = "btnSubmitUpdate";
-            this.btnSubmitUpdate.Size = new System.Drawing.Size(582, 66);
-            this.btnSubmitUpdate.TabIndex = 8;
-            this.btnSubmitUpdate.Text = "Submit Update";
-            this.btnSubmitUpdate.UseVisualStyleBackColor = true;
-            this.btnSubmitUpdate.Click += new System.EventHandler(this.btnSubmitUpdate_Click);
-            // 
-            // pboxPhoto
-            // 
-            this.pboxPhoto.Location = new System.Drawing.Point(343, 299);
-            this.pboxPhoto.Name = "pboxPhoto";
-            this.pboxPhoto.Size = new System.Drawing.Size(482, 267);
-            this.pboxPhoto.TabIndex = 9;
-            this.pboxPhoto.TabStop = false;
             // 
             // WorkerDashboard
             // 
@@ -828,6 +829,7 @@ namespace ConstructionAppClient
             this.pnlPages.ResumeLayout(false);
             this.pnlSubmitUpdates.ResumeLayout(false);
             this.pnlSubmitUpdates.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.pboxPhoto)).EndInit();
             this.pnlContent.ResumeLayout(false);
             this.tblSummary.ResumeLayout(false);
             this.pnlAssignedSites.ResumeLayout(false);
@@ -839,7 +841,6 @@ namespace ConstructionAppClient
             ((System.ComponentModel.ISupportInitialize)(this.dgvMyUpdates)).EndInit();
             this.pnlHeader.ResumeLayout(false);
             this.pnlSidebar.ResumeLayout(false);
-            ((System.ComponentModel.ISupportInitialize)(this.pboxPhoto)).EndInit();
             this.ResumeLayout(false);
 
         }

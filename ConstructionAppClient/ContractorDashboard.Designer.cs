@@ -598,8 +598,8 @@ namespace ConstructionAppClient
             // 
             // pnlPages
             // 
-            this.pnlPages.Controls.Add(this.pnlAssignWorkers);
             this.pnlPages.Controls.Add(this.pnlMySites);
+            this.pnlPages.Controls.Add(this.pnlAssignWorkers);
             this.pnlPages.Controls.Add(this.pnlContent);
             this.pnlPages.Controls.Add(this.pnlReviewUpdates);
             this.pnlPages.Dock = System.Windows.Forms.DockStyle.Fill;

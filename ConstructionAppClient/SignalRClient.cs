@@ -22,9 +22,10 @@ namespace ConstructionAppClient
         public SignalRClient()
         {
             connection = new HubConnectionBuilder()
-                .WithUrl("https://localhost:7071/NotificationHub")
+                .WithUrl("https://localhost:7071/NotificationHub", options => options.Cookies = ApiSession.Cookies)
                 .WithAutomaticReconnect()
                 .Build();
+            connection.On<string>("ReceiveNotification", RecieveNotification);
         }
 
 
@@ -32,6 +33,7 @@ namespace ConstructionAppClient
         {
             MessageBox.Show(message);
         }
+        public Task DisconnectAsync() => connection.StopAsync();
         public async Task ConnectAsync()
 
         {

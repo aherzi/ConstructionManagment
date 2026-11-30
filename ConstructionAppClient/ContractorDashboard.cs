@@ -82,8 +82,18 @@ namespace ConstructionAppClient
             await LoadSitesAsync();
         }
 
-        private void btnLogOut_Click(object sender, EventArgs e)
+        private async void btnLogOut_Click(object sender, EventArgs e)
         {
+            try
+            {
+                await ApiSession.SignOutAsync();
+                await signalRClient.DisconnectAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not sign out: " + ex.Message);
+                return;
+            }
             LoginForm loginForm = new LoginForm(workerApiClient);
             loginForm.Show();
             this.Hide();

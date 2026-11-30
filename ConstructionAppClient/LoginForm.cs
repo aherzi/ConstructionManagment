@@ -38,17 +38,17 @@ namespace ConstructionAppClient
             SignalRClient signalRClient = new SignalRClient();
             try
             {
-                await signalRClient.ConnectAsync();
                 User user = new User
                 {
                     username = txtUsername.Text,
                     password = txtPass.Text,
                     
                 };
-                bool success = await signalRClient.VerifyAsync(user);
+                bool success = await ApiSession.SignInAsync(user);
 
                 if (success)
                 {
+                    await signalRClient.ConnectAsync();
                     int role = await signalRClient.GetRole(user);
                     if (role == 0)
                     {
