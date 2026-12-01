@@ -1,6 +1,6 @@
 ﻿namespace ConstructionAppClient
 {
-    partial class DashboardForm
+    partial class OwnerDashboard
     {
         /// <summary>
         /// Required designer variable.

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -55,10 +55,10 @@ namespace ConstructionAppClient
         private async void btnCreate_Click(object sender, EventArgs e)
         {
             
-            SignalRClient signalRClient = new SignalRClient();
+
             try
             {
-                await signalRClient.ConnectAsync();
+
                 User user = new User
                 {
                     username = txtUsername.Text,
@@ -66,7 +66,7 @@ namespace ConstructionAppClient
                     role = (User.Role)Enum.Parse(typeof(User.Role), cmbRole.SelectedItem.ToString()),
                     email = txtEmailAddress.Text
                 };
-                bool success = await signalRClient.RegisterAsync(user);
+                bool success = await Task.Run(() => new UserService().Register(user));
 
                 if (success)
                 {
@@ -87,4 +87,5 @@ namespace ConstructionAppClient
         
     }
     }
+
 

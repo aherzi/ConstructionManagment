@@ -1,39 +1,13 @@
 using ConstructionAppServer;
+using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
-
-// Add services to the container.
-
-builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+builder.Logging.ClearProviders().AddConsole();
+builder.Configuration.AddJsonFile("notifications.local.json", optional: true).AddEnvironmentVariables();
 builder.Services.AddSignalR();
-builder.Services.AddScoped<UserService>();
-builder.Services.AddScoped<DatabaseManager>();
-builder.Services.AddScoped<SiteDatabase>();
-builder.Services.AddScoped<PhaseDatabase>();
-builder.Services.AddScoped<OwnerDatabase>();
-builder.Services.AddScoped<SiteService>();
-builder.Services.AddScoped<ContractorService>();
-
+builder.Services.AddSingleton<IUserIdProvider, NotificationUserIdProvider>();
 var app = builder.Build();
-
-app.Logger.LogInformation("Using Access database: {DatabasePath}",
-    Path.GetFullPath(builder.Configuration["Database:Path"]
-        ?? Path.Combine(app.Environment.ContentRootPath, "Construction_Management_DB.accdb"), app.Environment.ContentRootPath));
-
-app.MapHub<NotificationHub>("/notificationHub");
-
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
-
 app.UseHttpsRedirection();
-
-app.UseAuthorization();
-
-app.MapControllers();
-
+app.MapHub<NotificationHub>("/notificationHub");
 app.Run();
+

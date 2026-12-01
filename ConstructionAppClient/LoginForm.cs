@@ -1,4 +1,4 @@
-﻿using ConstructionApp.Shared;
+using ConstructionApp.Shared;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -13,13 +13,16 @@ namespace ConstructionAppClient
 {
     public partial class LoginForm : Form
     {
-        private readonly WorkerApiClient workerApiClient;
+        private readonly UserService userService;
 
-        public LoginForm(WorkerApiClient workerapiclient)
+        public LoginForm() : this(new UserService())
+        {
+        }
+
+        public LoginForm(UserService client)
         {
             InitializeComponent();
-            workerApiClient = workerapiclient;
-            
+            userService = client ?? throw new ArgumentNullException(nameof(client));
             
         }
 
@@ -32,30 +35,33 @@ namespace ConstructionAppClient
 
         private async void btnSignIn_Click(object sender, EventArgs e)
         {
-            SignalRClient signalRClient = new SignalRClient();
+
             try
             {
-                await signalRClient.ConnectAsync();
                 User user = new User
                 {
                     username = txtUsername.Text,
                     password = txtPass.Text,
                     
                 };
-                bool success = await signalRClient.VerifyAsync(user);
+                MessageBox.Show("Starting authentication...");
+
+                bool success = await ApiSession.SignInAsync(user);
+
+                MessageBox.Show("Authentication completed: " + success);
 
                 if (success)
                 {
-                    int role = await signalRClient.GetRole(user);
+                    int role = (int)user.role;
                     if (role == 0)
                     {
-                       Contractor loggedinContractor = await signalRClient.GetContractorAsync(user);
-                        if (loggedinContractor == null)
+                        Contractor contractor = new UserService().GetContractor(user);
+                        if (contractor == null)
                         {
                             MessageBox.Show("No contractor record is linked to this account.");
                             return;
                         }
-                        ContractorDashboard contractordb = new ContractorDashboard(loggedinContractor,workerApiClient);
+                        ContractorDashboard contractordb = new ContractorDashboard(contractor, userService, user);
                         contractordb.Show();
                         this.Hide();
                         
@@ -68,19 +74,14 @@ namespace ConstructionAppClient
                     }
                     else
                     {
-                        Owner loggedInOwner = await signalRClient.GetOwnerAsync(user);
-                        if (loggedInOwner == null)
-                        {
-                            MessageBox.Show("No owner record is linked to this account.");
-                            return;
-                        }
-                        DashboardForm dashboard = new DashboardForm(loggedInOwner);
-                        dashboard.Show();
+                        OwnerDashboard ownerdb = new OwnerDashboard(user);
+                        ownerdb.Show();
                         this.Hide();
+
 
                     }
 
-                     
+                    
                 }
                 else
                 {
@@ -94,3 +95,5 @@ namespace ConstructionAppClient
         }
     }
 }
+
+

@@ -17,3 +17,8 @@ packages/
 *.pfx
 *.p12
 *.publishsettings
+ConstructionApp/App_Data/
+
+# Machine-local notification identity keys
+NotificationSettings.local.config
+notifications.local.json

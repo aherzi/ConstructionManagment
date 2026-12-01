@@ -1,90 +1,151 @@
-﻿using ConstructionApp.Shared;
+using System;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.SignalR;
 
 namespace ConstructionAppServer
-
 {
-    using Microsoft.AspNetCore.SignalR;
-    using Microsoft.AspNetCore.SignalR.Client;
-
     public class NotificationHub : Hub
     {
-        public NotificationHub(UserService userservice, SiteDatabase sitedb, PhaseDatabase phasedb, OwnerDatabase ownerdb)
+        // SignalR sets UserIdentifier using NotificationUserIdProvider.
+        // The hub does not authenticate against Access or perform database operations.
+        public override async Task OnConnectedAsync()
         {
-            this.UserService = userservice;
-            this.SiteDb = sitedb;
-            this.PhaseDb = phasedb;
-            this.OwnerDb = ownerdb;
-        }
-        private readonly UserService UserService;
-        private readonly SiteDatabase SiteDb;
-        private readonly PhaseDatabase PhaseDb;
-        private readonly OwnerDatabase OwnerDb;
+            if (string.IsNullOrEmpty(Context.UserIdentifier))
+            {
+                throw new HubException("A valid notification identity is required.");
+            }
 
-        public async Task SendTestMessage(string message)
-        {
-            await Clients.All.SendAsync("RecieveNotification", message);
+            await base.OnConnectedAsync();
         }
 
-        public bool RegisterUser(User user)
+        // The client calls this only after saving the notification to Access.
+        public async Task SendNotification(int notificationId, int recipientId)
         {
-            return UserService.Register(user);
+            if (string.IsNullOrEmpty(Context.UserIdentifier))
+            {
+                throw new HubException("A valid notification identity is required.");
+            }
 
+            if (notificationId <= 0 || recipientId <= 0)
+            {
+                throw new HubException("The notification ID and recipient ID must be valid.");
+            }
 
+            string recipientUserId = recipientId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+            // Deliver to every active connection belonging to this recipient.
+            // Offline recipients load the saved notification from Access at login.
+            await Clients.User(recipientUserId).SendAsync("ReceiveNotification", notificationId);
         }
-        public bool UserExists(User user)
-        {
-            return UserService.UserExists(user);
+    }
 
-        }
-        public bool VerifyUser(User user)
-        {
-            return UserService.UserVerify(user);
-        }
-        public Contractor? GetContractor(User user)
-        {
-            return UserService.GetContractor(user);
-        }
+    // Identifies the connected user without giving the SignalR server database access.
+    public class NotificationUserIdProvider : IUserIdProvider
+    {
+        private readonly IConfiguration configuration;
 
-        public int GetRole(User user)
+        public NotificationUserIdProvider(IConfiguration configuration)
         {
-            return UserService.GetRole(user);
-        }
-
-
-        public bool AddSite(ConstructionSite site)
-        {
-            return SiteDb.AddSite(site);
-        }
-
-        public List<ConstructionSite> GetAllSites()
-        {
-            return SiteDb.GetAllSites();
+            this.configuration = configuration;
         }
 
-        public bool AddPhase(ConstructionPhase phase)
+        public string? GetUserId(HubConnectionContext connection)
         {
-            return PhaseDb.AddPhase(phase);
+            string? signingKey = configuration["Notifications:SigningKey"];
+            if (string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32)
+            {
+                return null;
+            }
+
+            HttpContext? httpContext = connection.GetHttpContext();
+            if (httpContext == null)
+            {
+                return null;
+            }
+
+            string? token = ReadToken(httpContext.Request);
+            if (string.IsNullOrEmpty(token))
+            {
+                return null;
+            }
+
+            // Token format: user ID . expiry time . signature
+            string[] parts = token.Split('.');
+            if (parts.Length != 3)
+            {
+                return null;
+            }
+
+            int userId;
+            if (!int.TryParse(parts[0], out userId) || userId <= 0)
+            {
+                return null;
+            }
+
+            long expiryTime;
+            if (!long.TryParse(parts[1], out expiryTime) || !IsValidExpiry(expiryTime))
+            {
+                return null;
+            }
+
+            string signedContent = parts[0] + "." + parts[1];
+            if (!HasValidSignature(signedContent, parts[2], signingKey))
+            {
+                return null;
+            }
+
+            return userId.ToString(CultureInfo.InvariantCulture);
         }
 
-        public bool UpdatePhase(ConstructionPhase phase)
+        private static string? ReadToken(HttpRequest request)
         {
-            return PhaseDb.UpdatePhase(phase);
+            // WebSocket connections can supply the token in the query string.
+            string? token = request.Query["access_token"];
+            if (!string.IsNullOrEmpty(token))
+            {
+                return token;
+            }
+
+            // Other SignalR transport requests supply a Bearer authorization header.
+            string authorization = request.Headers.Authorization.ToString();
+            const string bearerPrefix = "Bearer ";
+            if (authorization.StartsWith(bearerPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return authorization.Substring(bearerPrefix.Length);
+            }
+
+            return null;
         }
 
-        public List<ConstructionPhase> GetPhasesBySite(int siteId)
+        private static bool IsValidExpiry(long expiryTime)
         {
-            return PhaseDb.GetPhasesBySite(siteId);
+            long currentTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            const int maximumLifetimeSeconds = 600;
+
+            return expiryTime >= currentTime && expiryTime <= currentTime + maximumLifetimeSeconds;
         }
 
-        public Owner? GetOwner(User user)
+        private static bool HasValidSignature(string content, string signature, string signingKey)
         {
-            return OwnerDb.GetOwner(user);
-        }
+            try
+            {
+                byte[] keyBytes = Encoding.UTF8.GetBytes(signingKey);
+                byte[] contentBytes = Encoding.UTF8.GetBytes(content);
+                byte[] expectedSignature = HMACSHA256.HashData(keyBytes, contentBytes);
+                byte[] suppliedSignature = Convert.FromBase64String(signature);
 
-        public List<ConstructionSite> GetSitesByOwner(int ownerId)
-        {
-            return SiteDb.GetSitesByOwner(ownerId);
+                // Compare signatures without revealing how many bytes matched.
+                return CryptographicOperations.FixedTimeEquals(expectedSignature, suppliedSignature);
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
         }
     }
 }
